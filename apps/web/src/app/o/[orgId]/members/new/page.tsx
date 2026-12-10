@@ -6,11 +6,17 @@ import { api, ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/messages";
 import { type Category, emptyForm, formPayload, type Member } from "@/lib/members";
 import { useOrg } from "@/lib/org";
+import { pickableDepartments, useDepartments } from "@/lib/departments";
 import { MemberForm } from "@/components/members/MemberForm";
 import { Alert, Card, PageHeader } from "@/components/ui";
 
 export default function NewMemberPage() {
-  const { orgId, can } = useOrg();
+  const { orgId, can, session } = useOrg();
+  const loadedDepartments = useDepartments(orgId);
+  const departments = pickableDepartments(loadedDepartments, session);
+  // A user limited to one department: put new members there by default.
+  const initial = emptyForm();
+  if (session?.scope_department_ids && departments.length === 1) initial.department_ids = [departments[0].id];
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
   const [status, setStatus] = useState<"aktiv" | "antrag">("aktiv");
@@ -45,9 +51,11 @@ export default function NewMemberPage() {
             </label>
           </div>
         </fieldset>
-        <MemberForm
-          initial={emptyForm()}
+        {/* Rendered once departments are known, so the default department is preset. */}
+        {loadedDepartments !== null && <MemberForm
+          initial={initial}
           categories={categories}
+          departments={departments}
           submitLabel="Mitglied anlegen"
           showNumberHint
           busy={busy}
@@ -67,7 +75,7 @@ export default function NewMemberPage() {
               setBusy(false);
             }
           }}
-        />
+        />}
       </Card>
     </div>
   );

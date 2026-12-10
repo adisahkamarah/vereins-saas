@@ -7,13 +7,18 @@ import { errorMessage } from "@/lib/messages";
 import { formatDateTime } from "@/lib/format";
 import { useOrg } from "@/lib/org";
 import { useSession } from "@/lib/session";
-import type { Invitation, OrgUser, Role } from "@/lib/types";
+import type { Department, Invitation, OrgUser, Role } from "@/lib/types";
+import { useDepartments } from "@/lib/departments";
+import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { Alert, Badge, Button, Card, Field, PageHeader, SelectField, Spinner } from "@/components/ui";
 
 export default function UsersPage() {
-  const { orgId, can } = useOrg();
+  const { orgId, can, session } = useOrg();
   const { user: me } = useSession();
   const manage = can("users.manage");
+  // Only users who see all members may change who is responsible for which department.
+  const manageDepartments = manage && session?.member_scope === "all";
+  const departments = useDepartments(orgId, true) ?? [];
   const [users, setUsers] = useState<OrgUser[] | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -85,6 +90,7 @@ export default function UsersPage() {
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="px-4 py-3 font-medium">Rolle</th>
                   <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="hidden px-4 py-3 font-medium md:table-cell">Abteilungen</th>
                   {manage && <th className="px-4 py-3 font-medium"><span className="sr-only">Aktionen</span></th>}
                 </tr>
               </thead>
@@ -126,6 +132,21 @@ export default function UsersPage() {
                       </td>
                       <td className="px-4 py-3">
                         {u.status === "active" ? <Badge tone="success">Aktiv</Badge> : <Badge tone="warning">Gesperrt</Badge>}
+                      </td>
+                      <td className="hidden px-4 py-3 md:table-cell">
+                        <UserDepartments
+                          user={u}
+                          departments={departments}
+                          editable={manageDepartments}
+                          onSave={(ids) =>
+                            run(
+                              () => api(`/org/users/${u.membership_id}/departments`, {
+                                method: "PUT", orgId, body: { department_ids: ids },
+                              }),
+                              `Abteilungen von ${u.name} gespeichert.`,
+                            )
+                          }
+                        />
                       </td>
                       {manage && (
                         <td className="px-4 py-3 text-right">
@@ -221,5 +242,49 @@ function InviteForm({ roles, onInvite }: {
         </Button>
       </form>
     </Card>
+  );
+}
+
+function UserDepartments({ user, departments, editable, onSave }: {
+  user: OrgUser;
+  departments: Department[];
+  editable: boolean;
+  onSave: (ids: string[]) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<string[]>(user.department_ids);
+  const names = departments.filter((d) => user.department_ids.includes(d.id)).map((d) => d.name);
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={names.length ? "" : "text-muted"}>{names.length ? names.join(", ") : "–"}</span>
+        {editable && (
+          <Button size="sm" variant="ghost" aria-label={`Abteilungen von ${user.name} bearbeiten`} onClick={() => {
+            setValue(user.department_ids);
+            setOpen(true);
+          }}>
+            Bearbeiten
+          </Button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <form className="space-y-2" onSubmit={async (e) => {
+      e.preventDefault();
+      await onSave(value);
+      setOpen(false);
+    }}>
+      <DepartmentPicker
+        legend={`Abteilungen von ${user.name}`}
+        departments={departments.filter((d) => !d.archived_at || user.department_ids.includes(d.id))}
+        value={value}
+        onChange={setValue}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm">Speichern</Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(false)}>Abbrechen</Button>
+      </div>
+    </form>
   );
 }

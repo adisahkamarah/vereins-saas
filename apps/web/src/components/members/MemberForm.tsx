@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import type { Category, MemberField, MemberFormValues } from "@/lib/members";
+import type { Department } from "@/lib/types";
+import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { Button, Field, SelectField } from "@/components/ui";
 
 export function MemberForm({
   initial,
   categories,
+  departments = [],
   submitLabel,
   busy,
   disabled,
@@ -16,6 +19,8 @@ export function MemberForm({
 }: {
   initial: MemberFormValues;
   categories: Category[];
+  /** Departments that may be chosen (for scoped users: only their own). */
+  departments?: Department[];
   submitLabel: string;
   busy?: boolean;
   disabled?: boolean;
@@ -82,6 +87,14 @@ export function MemberForm({
             </SelectField>
             <Field label="Eintrittsdatum" type="date" className="sm:col-span-2" {...bind("entry_date")} />
           </div>
+          {departments.length > 0 && (
+            <DepartmentPicker
+              legend="Abteilungen"
+              departments={departments}
+              value={v.department_ids}
+              onChange={(ids) => setV((prev) => ({ ...prev, department_ids: ids }))}
+            />
+          )}
           <div className="space-y-1.5">
             <label htmlFor="member-notes" className="block text-sm font-medium text-ink">
               Notizen

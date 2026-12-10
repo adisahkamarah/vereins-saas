@@ -55,4 +55,12 @@ describe("formPayload", () => {
     const v = { ...initial, city: "Hamburg", email: "" };
     expect(formPayload(v, initial)).toEqual({ city: "Hamburg", email: null });
   });
+  it("sends departments only when they changed", () => {
+    const initial = { ...emptyForm(), first_name: "A", last_name: "B", department_ids: ["d1", "d2"] };
+    expect(formPayload({ ...initial, department_ids: ["d2", "d1"] }, initial)).toEqual({});
+    expect(formPayload({ ...initial, department_ids: [] }, initial)).toEqual({ department_ids: [] });
+    expect(formPayload({ ...emptyForm(), first_name: "A", last_name: "B", department_ids: ["d1"] })).toMatchObject({
+      department_ids: ["d1"],
+    });
+  });
 });

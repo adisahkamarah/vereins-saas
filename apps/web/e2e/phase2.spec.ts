@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { alert, createOrg, register, uniqueEmail } from "./helpers";
+import { alert, createOrg, linkFromMail, PASSWORD, register, uniqueEmail } from "./helpers";
 
 test("a GmbH starts without membership and can switch it on in the settings", async ({ page }) => {
   await register(page, "Greta GmbH", uniqueEmail("gmbh"));
@@ -109,4 +109,67 @@ test("switching the module off hides members and blocks the page", async ({ page
   await expect(page.getByRole("link", { name: "Mitglieder" })).toHaveCount(0);
   await page.goto(`/o/${orgId}/members`);
   await expect(alert(page)).toHaveText("Dieses Modul ist für deine Organisation ausgeschaltet.");
+});
+
+test("a department head sees only the members of their department", async ({ page, browser }) => {
+  await register(page, "Vera Vorstand", uniqueEmail("scope"));
+  const orgId = await createOrg(page, "SV Sparten e.V.");
+
+  // Departments
+  await page.getByRole("link", { name: "Abteilungen" }).first().click();
+  for (const name of ["Fußball", "Handball"]) {
+    await page.getByLabel("Neue Abteilung").fill(name);
+    await page.getByRole("button", { name: "Hinzufügen" }).click();
+    await expect(page.getByRole("listitem").getByText(name, { exact: true })).toBeVisible();
+  }
+
+  // One member per department
+  for (const [first, last, dep] of [["Fiona", "Fuß", "Fußball"], ["Hanna", "Hand", "Handball"]]) {
+    await page.goto(`/o/${orgId}/members/new`);
+    await page.getByLabel("Vorname").fill(first);
+    await page.getByLabel("Nachname").fill(last);
+    await page.getByLabel(dep).check();
+    await page.getByRole("button", { name: "Mitglied anlegen" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: `${first} ${last}` })).toBeVisible();
+  }
+
+  // Invite a department head and make them responsible for Fußball
+  const headEmail = uniqueEmail("leitung");
+  await page.goto(`/o/${orgId}/users`);
+  await page.getByLabel("Person einladen").fill(headEmail);
+  await page.getByLabel("Rolle", { exact: true }).selectOption({ label: "Abteilungsleitung" });
+  await page.getByRole("button", { name: "Einladen" }).click();
+  const link = await linkFromMail(headEmail, "invite");
+  const ctx = await browser.newContext();
+  const head = await ctx.newPage();
+  await head.goto(link);
+  await head.getByRole("link", { name: "Konto erstellen und annehmen" }).click();
+  await head.getByLabel("Name").fill("Leo Leitung");
+  await head.getByLabel("E-Mail-Adresse").fill(headEmail);
+  await head.getByLabel("Passwort", { exact: true }).fill(PASSWORD);
+  await head.getByLabel("Passwort wiederholen").fill(PASSWORD);
+  await head.getByRole("button", { name: "Konto erstellen" }).click();
+  await head.getByRole("button", { name: "Einladung annehmen" }).click();
+  await expect(head).toHaveURL(new RegExp(`/o/${orgId}$`));
+
+  await page.reload();
+  await page.getByRole("button", { name: "Abteilungen von Leo Leitung bearbeiten" }).click();
+  await page.getByLabel("Fußball").check();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Abteilungen von Leo Leitung gespeichert.")).toBeVisible();
+
+  // The head sees Fußball only, and cannot open the Handball member by address.
+  await head.goto(`/o/${orgId}/members`);
+  await expect(head.getByRole("link", { name: "Fuß, Fiona" })).toBeVisible();
+  await expect(head.getByRole("link", { name: "Hand, Hanna" })).toHaveCount(0);
+  await expect(head.getByText("1 Mitglied", { exact: true })).toBeVisible();
+  await expect(head.getByRole("link", { name: "Mitglied anlegen" })).toHaveCount(0);
+
+  await page.goto(`/o/${orgId}/members`);
+  await page.getByRole("link", { name: "Hand, Hanna" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Hanna Hand" })).toBeVisible();
+  const handballUrl = page.url().replace(/^https?:\/\/[^/]+/, "");
+  await head.goto(handballUrl);
+  await expect(alert(head)).toHaveText("Der Eintrag wurde nicht gefunden.");
+  await ctx.close();
 });
