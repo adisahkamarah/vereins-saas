@@ -18,6 +18,9 @@ Increment 2.0 (groundwork): switchable modules are enforced by the backend
 (`require(..., module="members")` answers `module_disabled` when a module is off), more
 legal forms (eG, AG, PartG, public-law bodies), default modules per legal form, and the
 `members.import` permission.
+Increment 2.1: persons, memberships and membership categories (API only): paginated member
+list with search and filters, status workflow (antrag, aktiv, ruhend, beendet), archiving
+instead of deletion, automatic member numbers, audit without personal values.
 
 ## Layout
 

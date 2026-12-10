@@ -92,4 +92,11 @@ export const auditActions: Record<string, string> = {
   "invitation:create": "Einladung verschickt",
   "invitation:revoke": "Einladung zurückgezogen",
   "invitation:accept": "Einladung angenommen",
+  "member:create": "Mitglied angelegt",
+  "member:update": "Mitglied geändert",
+  "member:status": "Mitgliedsstatus geändert",
+  "member:archive": "Mitglied archiviert",
+  "member:unarchive": "Mitglied wiederhergestellt",
+  "membership_category:create": "Mitgliedskategorie angelegt",
+  "membership_category:update": "Mitgliedskategorie geändert",
 };
