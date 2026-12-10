@@ -226,5 +226,6 @@ class ImportRow(Base):
     warnings: Mapped[list] = mapped_column(JSONB, default=list)
     duplicate_of: Mapped[UUID | None]
     duplicate_reason: Mapped[str | None] = mapped_column(Text)
+    duplicate_row: Mapped[int | None]
     action: Mapped[str | None] = mapped_column(Text)
     result_membership_id: Mapped[UUID | None]

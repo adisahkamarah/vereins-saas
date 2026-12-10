@@ -379,3 +379,75 @@ def test_every_code_has_a_german_message():
         "member_number_will_be_assigned",
     }
     assert used <= set(ci.MESSAGES)
+
+
+# --- Duplicates and the error report ---------------------------------------------------
+
+
+def n(first, last, **kw):
+    return {"first_name": first, "last_name": last, **kw}
+
+
+def test_duplicate_priority_number_before_email_before_name_and_birth_date():
+    ex = ci.Existing(
+        numbers={"5": "m5"},
+        emails={"a@x.de": "ma"},
+        name_birth={("anna", "schmidt", "1990-01-01"): "mn"},
+        names={("erika", "muster")},
+    )
+    dups, warns = ci.find_duplicates(
+        [
+            (2, n("X", "Y", member_number="5", email="a@x.de")),
+            (3, n("Anna", "Schmidt", email="a@x.de", birth_date="1990-01-01")),
+            (4, n(" anna ", "SCHMIDT", birth_date="1990-01-01")),
+            (5, n("Erika", "Muster")),
+            (6, None),
+        ],
+        ex,
+    )
+    assert {k: (d.reason, d.member_id, d.certain) for k, d in dups.items()} == {
+        2: ("member_number", "m5", True),
+        3: ("email", "ma", False),
+        4: ("name_birth_date", "mn", False),
+    }
+    assert warns == {5: ["same_name_exists"]}
+
+
+def test_file_duplicates_point_to_the_first_row():
+    dups, _ = ci.find_duplicates(
+        [
+            (2, n("A", "B", member_number="1", email="f@x.de")),
+            (3, n("C", "D", member_number="1")),
+            (4, n("E", "F", email="f@x.de")),
+            (5, n("G", "H", email="f@x.de")),
+        ],
+        ci.Existing(),
+    )
+    assert {k: (d.reason, d.row_no) for k, d in dups.items()} == {
+        3: ("file_member_number", 2),
+        4: ("file_email", 2),
+        5: ("file_email", 2),
+    }
+
+
+@pytest.mark.parametrize(
+    ("cell", "safe"),
+    [
+        ("=1+1", "'=1+1"),
+        ("+49 30 1234", "'+49 30 1234"),
+        ("-5", "'-5"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("\t=1", "'\t=1"),
+        ("Anna", "Anna"),
+        ("", ""),
+        ("a=b", "a=b"),
+    ],
+)
+def test_neutralise(cell, safe):
+    assert ci.neutralise(cell) == safe
+
+
+def test_report_csv_is_excel_friendly():
+    out = ci.report_csv(["Zeile", "Grund"], [["2", "=HYPERLINK(1)"], ["3", "a;b"]])
+    assert out.startswith(b"\xef\xbb\xbf")
+    assert out.decode("utf-8-sig") == 'Zeile;Grund\r\n2;\'=HYPERLINK(1)\r\n3;"a;b"\r\n'

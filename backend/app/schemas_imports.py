@@ -24,6 +24,18 @@ class ImportSummary(BaseModel):
     valid: int
     invalid: int
     with_warnings: int
+    duplicates: int = 0
+    to_create: int = 0
+    # After the import was carried out:
+    created: int | None = None
+    skipped_duplicates: int | None = None
+    skipped_by_choice: int | None = None
+    rejected: int | None = None
+
+
+class RowActionIn(BaseModel):
+    row_nos: list[int] = Field(min_length=1, max_length=5000)
+    action: Literal["create", "skip"]
 
 
 class ImportJobOut(BaseModel):
@@ -62,12 +74,24 @@ class RowProblem(BaseModel):
     message: str
 
 
+class DuplicateOut(BaseModel):
+    reason: str
+    certain: bool
+    message: str
+    member_id: UUID | None
+    member_number: str | None
+    row_no: int | None
+
+
 class ImportRowOut(BaseModel):
     row_no: int
     raw: list[str]
     normalized: dict | None
     errors: list[RowProblem]
     warnings: list[RowProblem]
+    duplicate: DuplicateOut | None
+    action: Literal["create", "skip"] | None
+    member_id: UUID | None
 
 
 class ImportRowPage(BaseModel):

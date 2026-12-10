@@ -236,7 +236,7 @@ def _active_category(db: DB, category_id: UUID) -> None:
         raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_category")
 
 
-def _lock_member_numbers(db: DB) -> None:
+def lock_member_numbers(db: DB) -> None:
     # Serialises number assignment per organisation for the rest of this transaction.
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtext('member_number:' || app_current_org()::text))")
@@ -245,7 +245,7 @@ def _lock_member_numbers(db: DB) -> None:
 
 def next_member_number(db: DB) -> str:
     """Next free number: highest purely numeric number + 1 (decision D10)."""
-    _lock_member_numbers(db)
+    lock_member_numbers(db)
     highest = db.scalar(
         text(
             "SELECT max(member_number::numeric) FROM memberships "
@@ -305,6 +305,7 @@ def list_members(
     ] = None,
     category_id: UUID | None = None,
     department_id: UUID | None = None,
+    import_id: UUID | None = None,
     include_archived: bool = False,
     sort: SortKey = "name",
     order: Literal["asc", "desc"] = "asc",
@@ -328,6 +329,8 @@ def list_members(
                 )
             )
         )
+    if import_id:
+        base = base.where(Person.source_import_id == import_id)
     if not include_archived:
         base = base.where(Membership.archived_at.is_(None))
     if member_status:
@@ -411,7 +414,7 @@ def create_member(body: MemberIn, db: DB, ctx: OrgContext = MANAGE) -> MemberOut
     if body.category_id:
         _active_category(db, body.category_id)
     if body.member_number:
-        _lock_member_numbers(db)
+        lock_member_numbers(db)
         if _number_taken(db, body.member_number):
             raise _err(status.HTTP_409_CONFLICT, "member_number_taken")
         number = body.member_number
@@ -482,7 +485,7 @@ def update_member(
     if "member_number" in changes:
         if changes["member_number"] is None:
             raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "member_number_required")
-        _lock_member_numbers(db)
+        lock_member_numbers(db)
         if _number_taken(db, changes["member_number"], exclude=m.id):
             raise _err(status.HTTP_409_CONFLICT, "member_number_taken")
     entry = changes.get("entry_date", m.entry_date)

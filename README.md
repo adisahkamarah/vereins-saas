@@ -28,7 +28,13 @@ the user's own departments (and sub-departments), enforced in every member endpo
 Increment 2.4: member import, part 1 (API only): CSV upload (max. 5 MB / 5,000 rows;
 UTF-8, UTF-8 with BOM, UTF-16, Windows-1252; separator `;`, `,` or tab), column mapping
 with German header suggestions, row validation with German messages, and a preview.
-Nothing is written to members yet; that is increment 2.5.
+Nothing is written to members until the commit.
+Increment 2.5: member import, part 2 (API only): duplicate detection against existing
+members and within the file (same member number: certain; same e-mail or name and birth
+date: likely, can be taken in on purpose; same name: warning), row selection, an
+all-or-nothing commit that checks rules and duplicates again, summary, `GET
+/org/members?import_id=`, an error report CSV with formulas neutralised, and
+`purge_expired_imports()` for the 30-day clean-up (to be scheduled daily in production).
 
 ## Layout
 

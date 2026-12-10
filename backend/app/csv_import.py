@@ -547,3 +547,122 @@ MESSAGES = {
     "ambiguous_department": "Abteilungsname ist nicht eindeutig",
     "member_number_will_be_assigned": "Keine Mitgliedsnummer: wird automatisch vergeben",
 }
+MESSAGES.update(
+    {
+        "same_name_exists": "Ein Mitglied mit gleichem Namen gibt es schon (bitte prüfen)",
+        "same_name_in_file": "Gleicher Name kommt in der Datei mehrfach vor (bitte prüfen)",
+    }
+)
+
+
+# --- Duplicate detection (decision D3: duplicates are skipped) -------------------------
+
+# Same member number: certainly the same member. Same e-mail, or same name and birth date:
+# probably the same; the user may still import such a row (families often share an e-mail).
+CERTAIN_REASONS = frozenset({"member_number", "file_member_number"})
+DUPLICATE_TEXT = {
+    "member_number": "gleiche Mitgliedsnummer wie ein bestehendes Mitglied",
+    "email": "gleiche E-Mail-Adresse wie ein bestehendes Mitglied",
+    "name_birth_date": "gleicher Name und gleiches Geburtsdatum wie ein bestehendes Mitglied",
+    "file_member_number": "gleiche Mitgliedsnummer wie eine frühere Zeile der Datei",
+    "file_email": "gleiche E-Mail-Adresse wie eine frühere Zeile der Datei",
+    "file_name_birth_date": "gleicher Name und gleiches Geburtsdatum wie eine frühere Zeile",
+}
+
+
+@dataclass
+class Duplicate:
+    reason: str
+    member_id: str | None = None  # existing membership
+    row_no: int | None = None  # earlier row of the same file
+
+    @property
+    def certain(self) -> bool:
+        return self.reason in CERTAIN_REASONS
+
+
+@dataclass
+class Existing:
+    """Existing members, keyed for matching: values are membership ids."""
+
+    numbers: dict[str, str] = field(default_factory=dict)
+    emails: dict[str, str] = field(default_factory=dict)
+    name_birth: dict[tuple[str, str, str], str] = field(default_factory=dict)
+    names: set[tuple[str, str]] = field(default_factory=set)
+
+
+def name_key(first: str, last: str) -> tuple[str, str]:
+    return (" ".join(first.split()).casefold(), " ".join(last.split()).casefold())
+
+
+def find_duplicates(
+    rows: list[tuple[int, dict | None]], existing: Existing
+) -> tuple[dict[int, Duplicate], dict[int, list[str]]]:
+    """Duplicates per row number, plus name-only warnings per row number.
+
+    Rows are compared with existing members first, then with earlier valid rows of the
+    same file. Rows with errors (normalized None) are not compared.
+    """
+    dups: dict[int, Duplicate] = {}
+    warns: dict[int, list[str]] = {}
+    seen_numbers: dict[str, int] = {}
+    seen_emails: dict[str, int] = {}
+    seen_name_birth: dict[tuple, int] = {}
+    seen_names: set[tuple[str, str]] = set()
+    for row_no, n in rows:
+        if n is None:
+            continue
+        name = name_key(n["first_name"], n["last_name"])
+        number, email, birth = n.get("member_number"), n.get("email"), n.get("birth_date")
+        nb = (*name, birth) if birth else None
+        dup = None
+        if number and number in existing.numbers:
+            dup = Duplicate("member_number", member_id=existing.numbers[number])
+        elif number and number in seen_numbers:
+            dup = Duplicate("file_member_number", row_no=seen_numbers[number])
+        elif email and email in existing.emails:
+            dup = Duplicate("email", member_id=existing.emails[email])
+        elif nb and nb in existing.name_birth:
+            dup = Duplicate("name_birth_date", member_id=existing.name_birth[nb])
+        elif email and email in seen_emails:
+            dup = Duplicate("file_email", row_no=seen_emails[email])
+        elif nb and nb in seen_name_birth:
+            dup = Duplicate("file_name_birth_date", row_no=seen_name_birth[nb])
+        if dup:
+            dups[row_no] = dup
+        elif name in existing.names:
+            warns.setdefault(row_no, []).append("same_name_exists")
+        elif name in seen_names:
+            warns.setdefault(row_no, []).append("same_name_in_file")
+        if number:
+            seen_numbers.setdefault(number, row_no)
+        if email:
+            seen_emails.setdefault(email, row_no)
+        if nb:
+            seen_name_birth.setdefault(nb, row_no)
+        seen_names.add(name)
+    return dups, warns
+
+
+# --- Error report ----------------------------------------------------------------------
+
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralise(value: str) -> str:
+    """Make a cell harmless in spreadsheet programs (CSV/formula injection).
+
+    A leading apostrophe makes Excel and LibreOffice show the text instead of running it.
+    """
+    if value and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
+def report_csv(header: list[str], lines: list[list[str]]) -> bytes:
+    """CSV as German Excel opens it directly: UTF-8 with BOM, semicolon, CRLF."""
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
+    for line in [header, *lines]:
+        w.writerow([neutralise(c) for c in line])
+    return ("﻿" + buf.getvalue()).encode("utf-8")
