@@ -25,6 +25,10 @@ Increment 2.2: member screens in the web app (list, search, filters, add, edit, 
 changes, archive, categories), shown only while the module is on.
 Increment 2.3: departments for members and users; roles can be limited to members of
 the user's own departments (and sub-departments), enforced in every member endpoint.
+Increment 2.4: member import, part 1 (API only): CSV upload (max. 5 MB / 5,000 rows;
+UTF-8, UTF-8 with BOM, UTF-16, Windows-1252; separator `;`, `,` or tab), column mapping
+with German header suggestions, row validation with German messages, and a preview.
+Nothing is written to members yet; that is increment 2.5.
 
 ## Layout
 

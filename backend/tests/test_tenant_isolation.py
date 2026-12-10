@@ -59,6 +59,8 @@ TENANT_TABLES = [
     "memberships",
     "membership_departments",
     "user_departments",
+    "import_jobs",
+    "import_rows",
 ]
 
 
