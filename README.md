@@ -23,6 +23,8 @@ list with search and filters, status workflow (antrag, aktiv, ruhend, beendet), 
 instead of deletion, automatic member numbers, audit without personal values.
 Increment 2.2: member screens in the web app (list, search, filters, add, edit, status
 changes, archive, categories), shown only while the module is on.
+Increment 2.3: departments for members and users; roles can be limited to members of
+the user's own departments (and sub-departments), enforced in every member endpoint.
 
 ## Layout
 

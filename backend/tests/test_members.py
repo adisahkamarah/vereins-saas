@@ -315,8 +315,16 @@ def test_categories_unique_names_archive_and_assignment(owner):
 
 
 def test_read_only_role_can_list_but_not_change(owner):
-    m = new_member(owner)
-    leiter = add_user(owner, "leitung@club.de", "abteilungsleitung")  # members.read only
+    dep = owner.post("/org/departments", json={"name": "Fußball"}).json()
+    m = new_member(owner, department_ids=[dep["id"]])
+    # members.read only; limited to own departments since increment 2.3
+    leiter = add_user(owner, "leitung@club.de", "abteilungsleitung")
+    leiter_id = next(
+        u["membership_id"]
+        for u in owner.get("/org/users").json()
+        if u["email"] == "leitung@club.de"
+    )
+    owner.put(f"/org/users/{leiter_id}/departments", json={"department_ids": [dep["id"]]})
     assert leiter.get("/org/members").status_code == 200
     assert leiter.get(f"/org/members/{m['id']}").status_code == 200
     assert leiter.get("/org/membership-categories").status_code == 200

@@ -17,13 +17,16 @@ import {
   statusTone,
 } from "@/lib/members";
 import { useOrg } from "@/lib/org";
+import { pickableDepartments, useDepartments } from "@/lib/departments";
+import { departmentTree } from "@/components/DepartmentPicker";
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, SelectField, Spinner } from "@/components/ui";
 
 const PAGE_SIZE = 25;
 
 export default function MembersPage() {
-  const { orgId, can } = useOrg();
+  const { orgId, can, session } = useOrg();
   const manage = can("members.manage");
+  const departments = pickableDepartments(useDepartments(orgId), session);
   const [search, setSearch] = useState("");
   const [params, setParams] = useState<ListParams>({ page: 1, page_size: PAGE_SIZE });
   const [data, setData] = useState<MemberPage | null>(null);
@@ -84,7 +87,7 @@ export default function MembersPage() {
       />
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-4 sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-5 sm:items-end">
           <div className="space-y-1.5 sm:col-span-2">
             <label htmlFor="member-search" className="block text-sm font-medium text-ink">
               Suche
@@ -126,6 +129,19 @@ export default function MembersPage() {
               </option>
             ))}
           </SelectField>
+          <SelectField
+            label="Abteilung"
+            value={params.department_id ?? ""}
+            onChange={(e) => update({ department_id: e.target.value || undefined })}
+          >
+            <option value="">Alle</option>
+            {departmentTree(departments).map(({ dep, depth }) => (
+              <option key={dep.id} value={dep.id}>
+                {"\u00a0\u00a0".repeat(depth)}
+                {dep.name}
+              </option>
+            ))}
+          </SelectField>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <input
@@ -147,7 +163,9 @@ export default function MembersPage() {
       {!data ? (
         !error && <Spinner />
       ) : data.items.length === 0 ? (
-        <EmptyState title={params.q || params.status || params.category_id ? "Keine Treffer" : "Noch keine Mitglieder"}>
+        <EmptyState
+          title={params.q || params.status || params.category_id || params.department_id ? "Keine Treffer" : "Noch keine Mitglieder"}
+        >
           {manage && !params.q && "Lege das erste Mitglied an."}
         </EmptyState>
       ) : (
@@ -160,6 +178,7 @@ export default function MembersPage() {
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="hidden px-4 py-3 font-medium md:table-cell">Ort</th>
                   <th className="hidden px-4 py-3 font-medium md:table-cell">Kategorie</th>
+                  <th className="hidden px-4 py-3 font-medium lg:table-cell">Abteilungen</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="hidden px-4 py-3 font-medium sm:table-cell">Eintritt</th>
                 </tr>
@@ -176,6 +195,7 @@ export default function MembersPage() {
                     </td>
                     <td className="hidden px-4 py-3 md:table-cell">{m.city}</td>
                     <td className="hidden px-4 py-3 md:table-cell">{m.category_name}</td>
+                    <td className="hidden px-4 py-3 lg:table-cell">{m.department_names.join(", ")}</td>
                     <td className="px-4 py-3">
                       <Badge tone={statusTone[m.status]}>{statusLabels[m.status]}</Badge>
                       {m.archived && <span className="ml-2 text-xs text-muted">archiviert</span>}

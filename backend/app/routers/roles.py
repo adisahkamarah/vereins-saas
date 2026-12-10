@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 
 from app import audit
 from app.deps import DB, OrgContext, require
+from app.grants import check_scope_grantable, touches_members
 from app.models import Invitation, OrgMembership, Role, RolePermission
 from app.permissions import Perm
 from app.schemas import RoleCreateIn, RoleOut, RoleUpdateIn
@@ -34,6 +35,7 @@ def _role_out(db: DB, role: Role) -> RoleOut:
         name=role.name,
         is_system=role.is_system,
         permissions=sorted(perms),
+        member_scope=role.member_scope,
     )
 
 
@@ -68,10 +70,18 @@ def create_role(
     body: RoleCreateIn, db: DB, ctx: OrgContext = require(Perm.ROLES_MANAGE)
 ) -> RoleOut:
     _check_grantable(ctx, body.permissions)
+    if touches_members(body.permissions):
+        check_scope_grantable(ctx, body.member_scope)
     key = _slug(body.name)
     if db.scalar(select(Role).where(Role.key == key)):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="role_exists")
-    role = Role(org_id=ctx.org_id, key=key, name=body.name, is_system=False)
+    role = Role(
+        org_id=ctx.org_id,
+        key=key,
+        name=body.name,
+        is_system=False,
+        member_scope=body.member_scope,
+    )
     db.add(role)
     db.flush()
     db.add_all(
@@ -98,6 +108,15 @@ def update_role(
     before = _role_out(db, role).model_dump(mode="json")
     if body.name is not None:
         role.name = body.name
+    if body.member_scope is not None:
+        role.member_scope = body.member_scope
+    if body.member_scope is not None or body.permissions is not None:
+        held = db.scalars(
+            select(RolePermission.permission_key).where(RolePermission.role_id == role.id)
+        ).all()
+        perms = body.permissions if body.permissions is not None else held
+        if touches_members(perms):
+            check_scope_grantable(ctx, role.member_scope)
     if body.permissions is not None:
         _check_grantable(ctx, body.permissions)
         db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))

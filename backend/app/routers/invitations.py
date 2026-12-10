@@ -16,7 +16,8 @@ from app.config import get_settings
 from app.crypto import new_session_token, token_digest
 from app.db import set_tenant_context
 from app.deps import DB, CurrentUser, OrgContext, require
-from app.models import Invitation, Organization, OrgMembership, Role, RolePermission, User
+from app.grants import check_role_grantable
+from app.models import Invitation, Organization, OrgMembership, Role, User
 from app.permissions import Perm
 from app.schemas import (
     InvitationAcceptedOut,
@@ -64,12 +65,8 @@ def create_invitation(
     role = db.scalar(select(Role).where(Role.key == body.role_key))
     if role is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="unknown_role")
-    # Only someone holding every permission of a role may hand it out.
-    role_perms = set(
-        db.scalars(select(RolePermission.permission_key).where(RolePermission.role_id == role.id))
-    )
-    if not role_perms <= ctx.permissions:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="cannot_grant_unheld_permission")
+    # Only someone holding every permission (and the member scope) of a role may hand it out.
+    check_role_grantable(db, ctx, role)
     already = db.scalar(
         select(OrgMembership.id)
         .join(User, User.id == OrgMembership.user_id)

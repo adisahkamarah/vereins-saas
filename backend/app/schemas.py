@@ -105,22 +105,28 @@ class MyOrgOut(BaseModel):
     role_name: str
 
 
+MemberScope = Literal["all", "own_departments"]
+
+
 class RoleOut(BaseModel):
     id: UUID
     key: str
     name: str
     is_system: bool
     permissions: list[str]
+    member_scope: MemberScope = "all"
 
 
 class RoleCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     permissions: list[str] = Field(default_factory=list)
+    member_scope: MemberScope = "all"
 
 
 class RoleUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     permissions: list[str] | None = None
+    member_scope: MemberScope | None = None
 
 
 class OrgSessionOut(BaseModel):
@@ -131,6 +137,9 @@ class OrgSessionOut(BaseModel):
     role_key: str
     role_name: str
     permissions: list[str]
+    member_scope: str = "all"
+    # Departments whose members this user may access; None = all members.
+    scope_department_ids: list[UUID] | None = None
 
 
 class DashboardOut(BaseModel):
@@ -196,6 +205,11 @@ class OrgUserOut(BaseModel):
     name: str
     role_key: str
     status: str
+    department_ids: list[UUID] = Field(default_factory=list)
+
+
+class UserDepartmentsIn(BaseModel):
+    department_ids: list[UUID] = Field(max_length=200)
 
 
 class DepartmentIn(BaseModel):

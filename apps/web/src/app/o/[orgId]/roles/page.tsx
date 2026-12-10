@@ -5,9 +5,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { errorMessage, permissionLabels } from "@/lib/messages";
 import { useOrg } from "@/lib/org";
-import type { Role } from "@/lib/types";
+import type { MemberScope, Role } from "@/lib/types";
 import { PermissionPicker } from "@/components/PermissionPicker";
-import { Alert, Badge, Button, Card, Field, PageHeader, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, Field, PageHeader, SelectField, Spinner } from "@/components/ui";
 
 export default function RolesPage() {
   const { orgId, can, session } = useOrg();
@@ -64,8 +64,9 @@ export default function RolesPage() {
           title="Neue Rolle"
           grantable={grantable}
           onCancel={() => setCreating(false)}
-          onSave={async (name, permissions) => {
-            if (await run(() => api("/org/roles", { method: "POST", orgId, body: { name, permissions } }),
+          canWidenScope={session?.member_scope === "all"}
+          onSave={async (name, permissions, member_scope) => {
+            if (await run(() => api("/org/roles", { method: "POST", orgId, body: { name, permissions, member_scope } }),
               `Rolle „${name}“ angelegt.`)) setCreating(false);
           }}
         />
@@ -75,8 +76,9 @@ export default function RolesPage() {
         <div className="space-y-4">
           {roles.map((role) => (
             <RoleCard key={role.id} role={role} manage={manage} grantable={grantable}
-              onSave={(name, permissions) => run(
-                () => api(`/org/roles/${role.id}`, { method: "PATCH", orgId, body: { name, permissions } }),
+              canWidenScope={session?.member_scope === "all"}
+              onSave={(name, permissions, member_scope) => run(
+                () => api(`/org/roles/${role.id}`, { method: "PATCH", orgId, body: { name, permissions, member_scope } }),
                 `Rolle „${name}“ gespeichert.`)}
               onDelete={() => run(() => api(`/org/roles/${role.id}`, { method: "DELETE", orgId }),
                 `Rolle „${role.name}“ gelöscht.`)}
@@ -88,18 +90,19 @@ export default function RolesPage() {
   );
 }
 
-function RoleCard({ role, manage, grantable, onSave, onDelete }: {
-  role: Role; manage: boolean; grantable: string[];
-  onSave: (name: string, permissions: string[]) => Promise<boolean>;
+function RoleCard({ role, manage, grantable, canWidenScope, onSave, onDelete }: {
+  role: Role; manage: boolean; grantable: string[]; canWidenScope: boolean;
+  onSave: (name: string, permissions: string[], scope: MemberScope) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
       <RoleEditor title={`Rolle bearbeiten: ${role.name}`} initialName={role.name}
-        initialPermissions={role.permissions} grantable={grantable}
+        initialPermissions={role.permissions} initialScope={role.member_scope} grantable={grantable}
+        canWidenScope={canWidenScope}
         onCancel={() => setEditing(false)}
-        onSave={async (n, p) => { if (await onSave(n, p)) setEditing(false); }} />
+        onSave={async (n, p, s) => { if (await onSave(n, p, s)) setEditing(false); }} />
     );
   }
   return (
@@ -109,6 +112,7 @@ function RoleCard({ role, manage, grantable, onSave, onDelete }: {
         <div className="flex items-center gap-2">
           <h2 className="font-semibold">{role.name}</h2>
           {role.is_system ? <Badge>Standardrolle</Badge> : <Badge tone="brand">Eigene Rolle</Badge>}
+          {role.member_scope === "own_departments" && <Badge tone="warning">{scopeLabels.own_departments}</Badge>}
         </div>
         {manage && !role.is_system && (
           <div className="flex gap-2">
@@ -130,24 +134,35 @@ function RoleCard({ role, manage, grantable, onSave, onDelete }: {
   );
 }
 
-function RoleEditor({ title, initialName = "", initialPermissions = [], grantable, onSave, onCancel }: {
-  title: string; initialName?: string; initialPermissions?: string[]; grantable: string[];
-  onSave: (name: string, permissions: string[]) => Promise<void>; onCancel: () => void;
+const scopeLabels: Record<MemberScope, string> = {
+  all: "Alle Mitglieder",
+  own_departments: "Nur Mitglieder der eigenen Abteilungen",
+};
+
+function RoleEditor({ title, initialName = "", initialPermissions = [], initialScope, grantable, canWidenScope, onSave, onCancel }: {
+  title: string; initialName?: string; initialPermissions?: string[]; initialScope?: MemberScope;
+  grantable: string[]; canWidenScope: boolean;
+  onSave: (name: string, permissions: string[], scope: MemberScope) => Promise<void>; onCancel: () => void;
 }) {
   const [name, setName] = useState(initialName);
   const [perms, setPerms] = useState<string[]>(initialPermissions);
+  const [scope, setScope] = useState<MemberScope>(initialScope ?? (canWidenScope ? "all" : "own_departments"));
   const [busy, setBusy] = useState(false);
   return (
     <Card className="mb-4 border-brand-100 p-5">
       <form className="space-y-5" onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        await onSave(name.trim(), perms);
+        await onSave(name.trim(), perms, scope);
         setBusy(false);
       }}>
         <h2 className="font-semibold">{title}</h2>
         <Field label="Name der Rolle" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
         <PermissionPicker value={perms} onChange={setPerms} grantable={grantable} />
+        <SelectField label="Zugriff auf Mitglieder" value={scope} onChange={(e) => setScope(e.target.value as MemberScope)}>
+          <option value="all" disabled={!canWidenScope}>{scopeLabels.all}</option>
+          <option value="own_departments">{scopeLabels.own_departments}</option>
+        </SelectField>
         <div className="flex gap-2">
           <Button type="submit" loading={busy} disabled={!name.trim()}>Speichern</Button>
           <Button type="button" variant="secondary" onClick={onCancel}>Abbrechen</Button>

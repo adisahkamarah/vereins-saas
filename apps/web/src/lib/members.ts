@@ -23,6 +23,7 @@ export type Member = {
   postal_code: string | null;
   city: string | null;
   country: string;
+  departments: { id: string; name: string }[];
   created_at: string;
   updated_at: string;
   archived_at: string | null;
@@ -39,6 +40,7 @@ export type MemberListItem = {
   category_name: string | null;
   entry_date: string | null;
   archived: boolean;
+  department_names: string[];
 };
 
 export type MemberPage = { items: MemberListItem[]; total: number; page: number; page_size: number };
@@ -80,6 +82,7 @@ export type ListParams = {
   q?: string;
   status?: MemberStatus[];
   category_id?: string;
+  department_id?: string;
   include_archived?: boolean;
   sort?: "name" | "member_number" | "entry_date" | "status";
   order?: "asc" | "desc";
@@ -92,6 +95,7 @@ export function memberQuery(p: ListParams): string {
   if (p.q?.trim()) s.set("q", p.q.trim());
   for (const st of p.status ?? []) s.append("status", st);
   if (p.category_id) s.set("category_id", p.category_id);
+  if (p.department_id) s.set("department_id", p.department_id);
   if (p.include_archived) s.set("include_archived", "true");
   if (p.sort && p.sort !== "name") s.set("sort", p.sort);
   if (p.order === "desc") s.set("order", "desc");
@@ -130,26 +134,31 @@ export const memberFields = [
 ] as const;
 
 export type MemberField = (typeof memberFields)[number];
-export type MemberFormValues = Record<MemberField, string>;
+export type MemberFormValues = Record<MemberField, string> & { department_ids: string[] };
 
 export function emptyForm(): MemberFormValues {
-  const v = Object.fromEntries(memberFields.map((f) => [f, ""])) as MemberFormValues;
-  v.country = "DE";
-  return v;
+  const fields = Object.fromEntries(memberFields.map((f) => [f, ""])) as Record<MemberField, string>;
+  return { ...fields, country: "DE", department_ids: [] };
 }
 
 export function formFromMember(m: Member): MemberFormValues {
   const v = emptyForm();
   for (const f of memberFields) v[f] = (m[f] as string | null) ?? "";
+  v.department_ids = m.departments.map((d) => d.id);
   return v;
 }
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
  * Request body from form values. Without `initial` (create): every filled field.
  * With `initial` (edit): only changed fields, and cleared fields as null.
  */
-export function formPayload(values: MemberFormValues, initial?: MemberFormValues): Record<string, string | null> {
-  const out: Record<string, string | null> = {};
+export function formPayload(
+  values: MemberFormValues,
+  initial?: MemberFormValues,
+): Record<string, string | null | string[]> {
+  const out: Record<string, string | null | string[]> = {};
   for (const f of memberFields) {
     const v = values[f].trim();
     if (!initial) {
@@ -157,6 +166,9 @@ export function formPayload(values: MemberFormValues, initial?: MemberFormValues
     } else if (v !== initial[f].trim()) {
       out[f] = v || null;
     }
+  }
+  if (initial ? !sameSet(values.department_ids, initial.department_ids) : values.department_ids.length > 0) {
+    out.department_ids = values.department_ids;
   }
   return out;
 }

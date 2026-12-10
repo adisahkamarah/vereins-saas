@@ -56,6 +56,7 @@ class Role(Base):
     key: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text)
     is_system: Mapped[bool] = mapped_column(default=False)
+    member_scope: Mapped[str] = mapped_column(Text, default="all")
 
 
 class RolePermission(Base):
@@ -173,3 +174,17 @@ class Membership(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
     archived_at: Mapped[datetime | None]
+
+
+class MembershipDepartment(Base):
+    __tablename__ = "membership_departments"
+    org_id: Mapped[UUID]
+    membership_id: Mapped[UUID] = mapped_column(primary_key=True)
+    department_id: Mapped[UUID] = mapped_column(primary_key=True)
+
+
+class UserDepartment(Base):
+    __tablename__ = "user_departments"
+    org_id: Mapped[UUID]
+    org_membership_id: Mapped[UUID] = mapped_column(primary_key=True)
+    department_id: Mapped[UUID] = mapped_column(primary_key=True)

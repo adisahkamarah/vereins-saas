@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronsUpDown, Contact, LayoutDashboard, Menu, Settings, Shield, Users, X } from "lucide-react";
+import { ChevronsUpDown, Contact, LayoutDashboard, Menu, Network, Settings, Shield, Users, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useOrg } from "@/lib/org";
 import type { MyOrg } from "@/lib/types";
@@ -23,6 +23,7 @@ export function navItems(orgId: string): NavItem[] {
   return [
     { href: `/o/${orgId}`, label: "Übersicht", icon: LayoutDashboard },
     { href: `/o/${orgId}/members`, label: "Mitglieder", icon: Contact, permission: "members.read", module: "members" },
+    { href: `/o/${orgId}/departments`, label: "Abteilungen", icon: Network, permission: "departments.read" },
     { href: `/o/${orgId}/users`, label: "Benutzer", icon: Users, permission: "roles.read" },
     { href: `/o/${orgId}/roles`, label: "Rollen & Rechte", icon: Shield, permission: "roles.read" },
     { href: `/o/${orgId}/settings`, label: "Einstellungen", icon: Settings, permission: "org.manage" },

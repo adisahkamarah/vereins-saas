@@ -3,6 +3,10 @@
 Every endpoint requires the "members" module to be switched on (checked before the
 permission). Members are never hard-deleted: they are ended and then archived.
 
+Department scope (decision D7): a role with member_scope "own_departments" only sees and
+changes members of the user's departments and their sub-departments. Members outside the
+scope answer 404, exactly like members that do not exist.
+
 Separation (ADR-010): these endpoints only ever show persons through a membership, and
 only membership data. Other relationships of a person get their own modules.
 """
@@ -12,12 +16,12 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app import audit
 from app.deps import DB, OrgContext, require
-from app.models import Membership, MembershipCategory, Person
+from app.models import Department, Membership, MembershipCategory, MembershipDepartment, Person
 from app.permissions import Perm
 from app.schemas_members import (
     AUDIT_VALUE_FIELDS,
@@ -25,6 +29,7 @@ from app.schemas_members import (
     CategoryIn,
     CategoryOut,
     CategoryUpdateIn,
+    DepartmentRef,
     MemberIn,
     MemberListItem,
     MemberOut,
@@ -33,6 +38,7 @@ from app.schemas_members import (
     StatusChangeIn,
     check_postcode,
 )
+from app.scope import scope_departments
 
 MODULE = "members"
 router = APIRouter(prefix="/org", tags=["members"])
@@ -130,12 +136,73 @@ def update_category(
     return cat
 
 
+# --- Department scope ------------------------------------------------------------------
+
+
+def _in_scope_clause(scope: set[UUID]):
+    return Membership.id.in_(
+        select(MembershipDepartment.membership_id).where(
+            MembershipDepartment.department_id.in_(scope)
+        )
+    )
+
+
+def _department_ids(db: DB, membership_id: UUID) -> set[UUID]:
+    return set(
+        db.scalars(
+            select(MembershipDepartment.department_id).where(
+                MembershipDepartment.membership_id == membership_id
+            )
+        )
+    )
+
+
+def _check_departments_exist(db: DB, ids: set[UUID]) -> None:
+    found = set(
+        db.scalars(
+            select(Department.id).where(Department.id.in_(ids), Department.archived_at.is_(None))
+        )
+    )
+    if found != ids:
+        raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_department")
+
+
+def _resolve_departments(
+    db: DB, scope: set[UUID] | None, wanted: set[UUID], current: set[UUID]
+) -> set[UUID]:
+    """Final department set for a member. A scoped user can only add or remove their own
+    departments; others stay as they are. The member must stay within the user's scope."""
+    _check_departments_exist(db, wanted - current)
+    if scope is None:
+        return wanted
+    if not wanted <= scope:
+        raise _err(status.HTTP_403_FORBIDDEN, "department_out_of_scope")
+    final = (current - scope) | wanted
+    if not final & scope:
+        raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "member_would_leave_scope")
+    return final
+
+
+def _set_departments(db: DB, ctx: OrgContext, m: Membership, ids: set[UUID]) -> None:
+    db.execute(delete(MembershipDepartment).where(MembershipDepartment.membership_id == m.id))
+    db.add_all(
+        MembershipDepartment(org_id=ctx.org_id, membership_id=m.id, department_id=d) for d in ids
+    )
+    db.flush()
+
+
 # --- Members ---------------------------------------------------------------------------
 
 
 def _member_out(db: DB, m: Membership) -> MemberOut:
     p = db.get(Person, m.person_id)
     cat = db.get(MembershipCategory, m.category_id) if m.category_id else None
+    deps = db.execute(
+        select(Department.id, Department.name)
+        .join(MembershipDepartment, MembershipDepartment.department_id == Department.id)
+        .where(MembershipDepartment.membership_id == m.id)
+        .order_by(func.lower(Department.name))
+    ).all()
     return MemberOut(
         id=m.id,
         person_id=p.id,
@@ -150,13 +217,15 @@ def _member_out(db: DB, m: Membership) -> MemberOut:
         created_at=m.created_at,
         updated_at=max(m.updated_at, p.updated_at),
         archived_at=m.archived_at,
+        departments=[DepartmentRef(id=i, name=n) for i, n in deps],
         **{f: getattr(p, f) for f in PERSON_FIELDS},
     )
 
 
-def _get_membership(db: DB, member_id: UUID) -> Membership:
+def _get_membership(db: DB, ctx: OrgContext, member_id: UUID) -> Membership:
     m = db.get(Membership, member_id)  # row-level security: other orgs' rows are invisible
-    if m is None:
+    scope = scope_departments(db, ctx)
+    if m is None or (scope is not None and not _department_ids(db, m.id) & scope):
         raise _err(status.HTTP_404_NOT_FOUND, "not_found")
     return m
 
@@ -235,6 +304,7 @@ def list_members(
         list[Literal["antrag", "aktiv", "ruhend", "beendet"]] | None, Query(alias="status")
     ] = None,
     category_id: UUID | None = None,
+    department_id: UUID | None = None,
     include_archived: bool = False,
     sort: SortKey = "name",
     order: Literal["asc", "desc"] = "asc",
@@ -247,6 +317,17 @@ def list_members(
         .join(Person, Person.id == Membership.person_id)
         .outerjoin(MembershipCategory, MembershipCategory.id == Membership.category_id)
     )
+    scope = scope_departments(db, ctx)
+    if scope is not None:
+        base = base.where(_in_scope_clause(scope))
+    if department_id:
+        base = base.where(
+            Membership.id.in_(
+                select(MembershipDepartment.membership_id).where(
+                    MembershipDepartment.department_id == department_id
+                )
+            )
+        )
     if not include_archived:
         base = base.where(Membership.archived_at.is_(None))
     if member_status:
@@ -286,6 +367,15 @@ def list_members(
         .limit(page_size)
         .offset((page - 1) * page_size)
     ).all()
+    names: dict[UUID, list[str]] = {}
+    if rows:
+        for mid, name in db.execute(
+            select(MembershipDepartment.membership_id, Department.name)
+            .join(Department, Department.id == MembershipDepartment.department_id)
+            .where(MembershipDepartment.membership_id.in_([m.id for m, _, _ in rows]))
+            .order_by(func.lower(Department.name))
+        ):
+            names.setdefault(mid, []).append(name)
     return MemberPage(
         items=[
             MemberListItem(
@@ -299,6 +389,7 @@ def list_members(
                 category_name=cat_name,
                 entry_date=m.entry_date,
                 archived=m.archived_at is not None,
+                department_names=names.get(m.id, []),
             )
             for m, p, cat_name in rows
         ],
@@ -310,11 +401,13 @@ def list_members(
 
 @router.get("/members/{member_id}", response_model=MemberOut)
 def get_member(member_id: UUID, db: DB, ctx: OrgContext = READ) -> MemberOut:
-    return _member_out(db, _get_membership(db, member_id))
+    return _member_out(db, _get_membership(db, ctx, member_id))
 
 
 @router.post("/members", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
 def create_member(body: MemberIn, db: DB, ctx: OrgContext = MANAGE) -> MemberOut:
+    scope = scope_departments(db, ctx)
+    departments = _resolve_departments(db, scope, set(body.department_ids), set())
     if body.category_id:
         _active_category(db, body.category_id)
     if body.member_number:
@@ -344,6 +437,8 @@ def create_member(body: MemberIn, db: DB, ctx: OrgContext = MANAGE) -> MemberOut
     )
     db.add(m)
     _flush_or_conflict(db)
+    if departments:
+        _set_departments(db, ctx, m, departments)
     _audit(
         ctx,
         db,
@@ -354,6 +449,7 @@ def create_member(body: MemberIn, db: DB, ctx: OrgContext = MANAGE) -> MemberOut
             "status": m.status,
             "entry_date": entry,
             "category_id": m.category_id,
+            "department_ids": sorted(map(str, departments)),
         },
     )
     return _member_out(db, m)
@@ -363,11 +459,20 @@ def create_member(body: MemberIn, db: DB, ctx: OrgContext = MANAGE) -> MemberOut
 def update_member(
     member_id: UUID, body: MemberUpdateIn, db: DB, ctx: OrgContext = MANAGE
 ) -> MemberOut:
-    m = _get_membership(db, member_id)
+    m = _get_membership(db, ctx, member_id)
     if m.archived_at is not None:
         raise _err(status.HTTP_409_CONFLICT, "member_archived")
     p = db.get(Person, m.person_id)
     changes = body.model_dump(exclude_unset=True)
+    new_departments = None
+    if "department_ids" in changes:
+        wanted = changes.pop("department_ids")
+        if wanted is None:
+            raise _err(status.HTTP_422_UNPROCESSABLE_CONTENT, "validation_error")
+        current = _department_ids(db, m.id)
+        final = _resolve_departments(db, scope_departments(db, ctx), set(wanted), current)
+        if final != current:
+            new_departments = (current, final)
     try:
         check_postcode(changes.get("country", p.country), changes.get("postal_code", p.postal_code))
     except ValueError:
@@ -391,6 +496,9 @@ def update_member(
         if old != v:
             changed[k] = (old, v)
             setattr(target, k, v)
+    if new_departments:
+        _set_departments(db, ctx, m, new_departments[1])
+        changed["department_ids"] = tuple(sorted(map(str, d)) for d in new_departments)
     if changed:
         now = datetime.now(UTC)
         m.updated_at = now
@@ -404,7 +512,7 @@ def update_member(
 def change_status(
     member_id: UUID, body: StatusChangeIn, db: DB, ctx: OrgContext = MANAGE
 ) -> MemberOut:
-    m = _get_membership(db, member_id)
+    m = _get_membership(db, ctx, member_id)
     if m.archived_at is not None:
         raise _err(status.HTTP_409_CONFLICT, "member_archived")
     if body.status not in TRANSITIONS[m.status]:
@@ -432,7 +540,7 @@ def change_status(
 
 @router.post("/members/{member_id}/archive", response_model=MemberOut)
 def archive_member(member_id: UUID, db: DB, ctx: OrgContext = MANAGE) -> MemberOut:
-    m = _get_membership(db, member_id)
+    m = _get_membership(db, ctx, member_id)
     if m.status != "beendet":
         raise _err(status.HTTP_409_CONFLICT, "only_ended_members_can_be_archived")
     if m.archived_at is None:
@@ -444,7 +552,7 @@ def archive_member(member_id: UUID, db: DB, ctx: OrgContext = MANAGE) -> MemberO
 
 @router.post("/members/{member_id}/unarchive", response_model=MemberOut)
 def unarchive_member(member_id: UUID, db: DB, ctx: OrgContext = MANAGE) -> MemberOut:
-    m = _get_membership(db, member_id)
+    m = _get_membership(db, ctx, member_id)
     if m.archived_at is not None:
         m.archived_at = None
         _flush_or_conflict(db)

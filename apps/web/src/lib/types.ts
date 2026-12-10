@@ -12,7 +12,12 @@ export type Org = {
 
 export type MyOrg = { org: Org; role_key: string; role_name: string };
 
-export type OrgSession = MyOrg & { permissions: string[] };
+export type OrgSession = MyOrg & {
+  permissions: string[];
+  member_scope: MemberScope;
+  /** Departments whose members the user may access; null = all members. */
+  scope_department_ids: string[] | null;
+};
 
 export type Role = {
   id: string;
@@ -20,6 +25,16 @@ export type Role = {
   name: string;
   is_system: boolean;
   permissions: string[];
+  member_scope: MemberScope;
+};
+
+export type MemberScope = "all" | "own_departments";
+
+export type Department = {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  archived_at: string | null;
 };
 
 export type OrgUser = {
@@ -29,6 +44,7 @@ export type OrgUser = {
   name: string;
   role_key: string;
   status: "active" | "suspended";
+  department_ids: string[];
 };
 
 export type AuditEvent = {

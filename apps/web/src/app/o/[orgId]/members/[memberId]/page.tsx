@@ -16,13 +16,17 @@ import {
   statusTone,
 } from "@/lib/members";
 import { useOrg } from "@/lib/org";
+import { useDepartments } from "@/lib/departments";
+import type { Department } from "@/lib/types";
 import { MemberForm } from "@/components/members/MemberForm";
 import { type StatusChange, StatusActions } from "@/components/members/StatusActions";
 import { Alert, Badge, Button, Card, PageHeader, Spinner } from "@/components/ui";
 
 export default function MemberPage() {
-  const { orgId, can } = useOrg();
+  const { orgId, can, session } = useOrg();
   const { memberId } = useParams<{ memberId: string }>();
+  const loadedDepartments = useDepartments(orgId, true);
+  const allDepartments = loadedDepartments ?? [];
   const manage = can("members.manage");
   const [member, setMember] = useState<Member | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -72,7 +76,7 @@ export default function MemberPage() {
     </Link>
   );
 
-  if (!member) {
+  if (!member || loadedDepartments === null) {
     return (
       <>
         {back}
@@ -82,6 +86,15 @@ export default function MemberPage() {
   }
 
   const archived = !!member.archived_at;
+  const scope = session?.scope_department_ids ?? null;
+  // Choosable: active departments plus the member's current ones, limited to the user's scope.
+  const choosable: Department[] = allDepartments.filter(
+    (d) =>
+      (!d.archived_at || member.departments.some((md) => md.id === d.id)) && (!scope || scope.includes(d.id)),
+  );
+  const initialForm = formFromMember(member);
+  // Departments outside the user's scope are kept by the server and not shown as choices.
+  if (scope) initialForm.department_ids = initialForm.department_ids.filter((id) => scope.includes(id));
   return (
     <div className="max-w-3xl">
       {back}
@@ -160,12 +173,13 @@ export default function MemberPage() {
         {manage && !archived ? (
           <MemberForm
             key={version}
-            initial={formFromMember(member)}
+            initial={initialForm}
             categories={categories}
+            departments={choosable}
             submitLabel="Änderungen speichern"
             busy={busy}
             onSubmit={(values) => {
-              const body = formPayload(values, formFromMember(member));
+              const body = formPayload(values, initialForm);
               if (Object.keys(body).length === 0) {
                 setNotice("Keine Änderungen.");
                 return;
@@ -194,6 +208,7 @@ function ReadOnly({ member: m }: { member: Member }) {
     ["Telefon", m.phone],
     ["Adresse", [m.street, [m.postal_code, m.city].filter(Boolean).join(" "), m.country].filter(Boolean).join(", ")],
     ["Kategorie", m.category_name],
+    ["Abteilungen", m.departments.map((d) => d.name).join(", ")],
     ["Notizen", m.notes],
   ];
   return (

@@ -32,6 +32,9 @@ const errors: Record<string, string> = {
   member_archived: "Archivierte Mitglieder können nicht geändert werden. Bitte zuerst wiederherstellen.",
   only_ended_members_can_be_archived: "Nur beendete Mitgliedschaften können archiviert werden.",
   exit_before_entry: "Das Austrittsdatum liegt vor dem Eintrittsdatum.",
+  unknown_department: "Diese Abteilung gibt es nicht (mehr).",
+  department_out_of_scope: "Du kannst nur Abteilungen vergeben, für die du zuständig bist.",
+  member_would_leave_scope: "Das Mitglied muss mindestens einer deiner Abteilungen angehören.",
   invalid_postal_code: "Bitte gib eine gültige Postleitzahl ein (in Deutschland 5 Ziffern).",
 };
 
@@ -94,6 +97,7 @@ export const auditActions: Record<string, string> = {
   "organization:update": "Organisation geändert",
   "org_membership:create": "Benutzer hinzugefügt",
   "org_membership:update": "Benutzer geändert",
+  "org_membership:departments": "Abteilungen eines Benutzers geändert",
   "department:create": "Abteilung angelegt",
   "department:update": "Abteilung geändert",
   "role:create": "Rolle angelegt",
