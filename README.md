@@ -38,6 +38,9 @@ all-or-nothing commit that checks rules and duplicates again, summary, `GET
 Increment 2.6: import wizard in the web app (Mitglieder → Importieren): upload, column
 mapping with sample values, preview with filters and per-row choice, confirmation,
 summary with links to the new members, and the error report download.
+Phase 2 is complete. Saved mappings and undo of an import (increment 2.7) are in the
+backlog. Run `uv run python -m app.maintenance` daily (cron or job runner) in production
+to purge import content older than 30 days.
 
 ## Layout
 
