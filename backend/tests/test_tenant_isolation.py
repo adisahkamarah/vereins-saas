@@ -108,3 +108,27 @@ def test_api_role_cannot_bypass_rls(app_engine):
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
         ).one()
     assert row == (False, False)
+
+
+def test_every_table_with_org_id_has_row_level_security(owner_engine):
+    """Catch-all: a new tenant table without RLS fails here, even if no one lists it above."""
+    with owner_engine.connect() as c:
+        rows = c.execute(
+            text(
+                """
+                SELECT t.relname, t.relrowsecurity,
+                       (SELECT count(*) FROM pg_policy p WHERE p.polrelid = t.oid) AS policies
+                FROM pg_class t
+                JOIN pg_namespace n ON n.oid = t.relnamespace
+                WHERE n.nspname = 'public' AND t.relkind = 'r'
+                  AND EXISTS (SELECT 1 FROM pg_attribute a
+                              WHERE a.attrelid = t.oid AND a.attname IN ('org_id', 'id')
+                                AND a.attnum > 0 AND NOT a.attisdropped
+                                AND (a.attname = 'org_id' OR t.relname = 'organizations'))
+                """
+            )
+        ).all()
+    checked = {r.relname for r in rows}
+    assert {"organizations", "roles", "departments", "invitations"} <= checked
+    missing = [r.relname for r in rows if not r.relrowsecurity or r.policies == 0]
+    assert missing == [], f"tables with org_id but no row-level security: {missing}"
