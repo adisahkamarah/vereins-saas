@@ -5,12 +5,16 @@ Backends (APP_MAIL_BACKEND):
 - "console": logs the message, including links, to the server log. Development only;
   refused when APP_ENVIRONMENT=production.
 - "memory": keeps messages in `OUTBOX` (automated tests).
+- "file": writes each message as a text file into APP_MAIL_DIR (local development and
+  end-to-end tests). Refused in production.
 """
 
 import logging
 import smtplib
+import time
 from dataclasses import dataclass
 from email.message import EmailMessage
+from pathlib import Path
 
 from app.config import get_settings
 
@@ -36,6 +40,13 @@ def send(mail: Mail) -> None:
         if settings.environment == "production":
             raise RuntimeError("console mail backend is not allowed in production")
         log.warning("DEV MAIL to=%s subject=%s\n%s", mail.to, mail.subject, mail.body)
+    elif backend == "file":
+        if settings.environment == "production":
+            raise RuntimeError("file mail backend is not allowed in production")
+        folder = Path(settings.mail_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        name = f"{time.time_ns()}-{mail.to.replace('@', '_at_')}.txt"
+        (folder / name).write_text(f"To: {mail.to}\nSubject: {mail.subject}\n\n{mail.body}")
     elif backend == "smtp":
         msg = EmailMessage()
         msg["From"] = settings.mail_from

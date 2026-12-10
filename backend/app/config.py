@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     # Links in e-mails point to the web app. Tokens travel in the URL fragment (#...),
     # which browsers never send to any server.
     public_base_url: str = "http://localhost:3000"
-    mail_backend: str = "console"  # smtp | console | memory
+    mail_backend: str = "console"  # smtp | console | file | memory
+    mail_dir: str = "./dev-mail"
     mail_from: str = "Vereins-SaaS <no-reply@example.invalid>"
     smtp_host: str = "localhost"
     smtp_port: int = 587

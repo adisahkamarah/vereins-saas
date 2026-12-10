@@ -89,3 +89,10 @@ def test_totp_secret_encrypted_at_rest(owner_engine):
     with owner_engine.connect() as conn:
         stored = conn.scalar(text("SELECT totp_secret_enc FROM users"))
     assert stored and secret not in stored
+
+
+def test_security_headers_on_api_responses():
+    r = new_client().get("/health")
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
