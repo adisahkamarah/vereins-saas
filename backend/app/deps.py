@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.crypto import token_digest
 from app.db import get_db, set_tenant_context
-from app.models import AuthSession, OrgMembership, RolePermission, User
+from app.models import AuthSession, Organization, OrgMembership, RolePermission, User
 from app.permissions import Perm
 
 SESSION_COOKIE = "vs_session"
@@ -52,9 +52,13 @@ class OrgContext:
     membership_id: UUID
     role_id: UUID
     permissions: frozenset[str]
+    modules: frozenset[str]
 
     def has(self, perm: Perm) -> bool:
         return perm.value in self.permissions
+
+    def module_enabled(self, module: str) -> bool:
+        return module in self.modules
 
 
 def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header()]) -> OrgContext:
@@ -72,22 +76,47 @@ def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header(
     perms = db.scalars(
         select(RolePermission.permission_key).where(RolePermission.role_id == membership.role_id)
     ).all()
+    modules = db.scalar(select(Organization.enabled_modules).where(Organization.id == x_org_id))
     return OrgContext(
         user=user,
         org_id=x_org_id,
         membership_id=membership.id,
         role_id=membership.role_id,
         permissions=frozenset(perms),
+        modules=frozenset(modules or ()),
     )
 
 
 Ctx = Annotated[OrgContext, Depends(get_org_context)]
 
 
-def require(perm: Perm):
+def _check_module(ctx: OrgContext, module: str | None) -> None:
+    if module is not None and not ctx.module_enabled(module):
+        # Checked before permissions: a switched-off module is off for every role.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"module_disabled:{module}")
+
+
+def require(perm: Perm, *, module: str | None = None):
+    """Permission check, optionally also requiring an enabled module.
+
+    Every endpoint of a switchable module must pass `module=`, so that switching the
+    module off blocks it in the backend and not only in the navigation.
+    """
+
     def checker(ctx: Ctx) -> OrgContext:
+        _check_module(ctx, module)
         if not ctx.has(perm):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"missing_permission:{perm}")
+        return ctx
+
+    return Depends(checker)
+
+
+def require_module(module: str):
+    """Module check alone, for module endpoints that need no further permission."""
+
+    def checker(ctx: Ctx) -> OrgContext:
+        _check_module(ctx, module)
         return ctx
 
     return Depends(checker)

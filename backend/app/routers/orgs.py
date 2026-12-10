@@ -21,14 +21,15 @@ from app.permissions import OWNER_ROLE, SYSTEM_ROLES, Perm
 from app.schemas import (
     AuditEventOut,
     DashboardOut,
-    MemberOut,
-    MemberUpdateIn,
     MyOrgOut,
     OrgCreateIn,
     OrgOut,
     OrgSessionOut,
     OrgUpdateIn,
+    OrgUserOut,
+    OrgUserUpdateIn,
     RoleOut,
+    default_modules,
 )
 
 router = APIRouter(tags=["organizations"])
@@ -44,7 +45,11 @@ def create_org(body: OrgCreateIn, db: DB, user: CurrentUser) -> Organization:
         name=body.name,
         legal_form=body.legal_form,
         is_nonprofit=body.is_nonprofit,
-        enabled_modules=list(body.enabled_modules),
+        enabled_modules=sorted(
+            set(body.enabled_modules)
+            if body.enabled_modules is not None
+            else default_modules(body.legal_form)
+        ),
     )
     db.add(org)
     db.flush()
@@ -142,7 +147,7 @@ def update_org(
     changes = body.model_dump(exclude_unset=True)
     before = {k: getattr(org, k) for k in changes}
     for k, v in changes.items():
-        setattr(org, k, list(v) if k == "enabled_modules" else v)
+        setattr(org, k, sorted(set(v)) if k == "enabled_modules" else v)
     audit.record(
         db,
         org_id=ctx.org_id,
@@ -182,7 +187,7 @@ def _role_by_key(db: DB, key: str) -> Role:
     return role
 
 
-def _member_rows(db: DB) -> list[MemberOut]:
+def _user_rows(db: DB) -> list[OrgUserOut]:
     rows = db.execute(
         select(OrgMembership, User, Role)
         .join(User, User.id == OrgMembership.user_id)
@@ -191,7 +196,7 @@ def _member_rows(db: DB) -> list[MemberOut]:
         .order_by(User.name)
     ).all()
     return [
-        MemberOut(
+        OrgUserOut(
             membership_id=m.id,
             user_id=u.id,
             email=u.email,
@@ -203,9 +208,9 @@ def _member_rows(db: DB) -> list[MemberOut]:
     ]
 
 
-@router.get("/org/users", response_model=list[MemberOut])
-def list_users(db: DB, ctx: OrgContext = require(Perm.ROLES_READ)) -> list[MemberOut]:
-    return _member_rows(db)
+@router.get("/org/users", response_model=list[OrgUserOut])
+def list_users(db: DB, ctx: OrgContext = require(Perm.ROLES_READ)) -> list[OrgUserOut]:
+    return _user_rows(db)
 
 
 def _active_owner_count(db: DB, owner_role_id: UUID) -> int:
@@ -216,13 +221,13 @@ def _active_owner_count(db: DB, owner_role_id: UUID) -> int:
     )
 
 
-@router.patch("/org/users/{membership_id}", response_model=MemberOut)
+@router.patch("/org/users/{membership_id}", response_model=OrgUserOut)
 def update_user(
     membership_id: UUID,
-    body: MemberUpdateIn,
+    body: OrgUserUpdateIn,
     db: DB,
     ctx: OrgContext = require(Perm.USERS_MANAGE),
-) -> MemberOut:
+) -> OrgUserOut:
     m = db.scalar(
         select(OrgMembership).where(
             OrgMembership.id == membership_id, OrgMembership.org_id == ctx.org_id
@@ -261,4 +266,4 @@ def update_user(
         action="update",
         diff={"before": before, "after": body.model_dump(exclude_unset=True)},
     )
-    return next(r for r in _member_rows(db) if r.membership_id == m.id)
+    return next(r for r in _user_rows(db) if r.membership_id == m.id)

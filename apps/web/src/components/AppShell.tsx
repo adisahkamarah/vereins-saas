@@ -15,6 +15,8 @@ export type NavItem = {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
+  /** Shown only while this module is switched on for the organisation. */
+  module?: string;
 };
 
 export function navItems(orgId: string): NavItem[] {
@@ -27,8 +29,14 @@ export function navItems(orgId: string): NavItem[] {
 }
 
 /** Navigation only shows what the user may open; the backend enforces it regardless. */
-export function visibleNav(orgId: string, can: (p: string) => boolean): NavItem[] {
-  return navItems(orgId).filter((i) => !i.permission || can(i.permission));
+export function filterNav(items: NavItem[], can: (p: string) => boolean, modules: string[]): NavItem[] {
+  return items.filter(
+    (i) => (!i.permission || can(i.permission)) && (!i.module || modules.includes(i.module)),
+  );
+}
+
+export function visibleNav(orgId: string, can: (p: string) => boolean, modules: string[] = []): NavItem[] {
+  return filterNav(navItems(orgId), can, modules);
 }
 
 function OrgSwitcher() {
@@ -82,11 +90,11 @@ function OrgSwitcher() {
 }
 
 function Nav({ onNavigate }: { onNavigate?: () => void }) {
-  const { orgId, can } = useOrg();
+  const { orgId, can, session } = useOrg();
   const pathname = usePathname();
   return (
     <nav aria-label="Hauptnavigation" className="space-y-1">
-      {visibleNav(orgId, can).map(({ href, label, icon: Icon }) => {
+      {visibleNav(orgId, can, session?.org.enabled_modules ?? []).map(({ href, label, icon: Icon }) => {
         const active = pathname === href;
         return (
           <Link

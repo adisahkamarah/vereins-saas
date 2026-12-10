@@ -1,4 +1,4 @@
-from tests.helpers import add_member, create_org, signed_in
+from tests.helpers import add_user, create_org, signed_in
 
 
 def test_create_org_makes_creator_vorstand_and_seeds_roles():
@@ -27,7 +27,7 @@ def test_update_org_and_validation():
 def test_member_role_permissions_enforced():
     owner = signed_in("owner@example.org", "Olga")
     create_org(owner)
-    staff = add_member(owner, "staff@example.org", "mitarbeiter", "Stefan")
+    staff = add_user(owner, "staff@example.org", "mitarbeiter", "Stefan")
 
     # Mitarbeiter can read departments but not change the organisation or manage users.
     assert staff.get("/org/departments").status_code == 200
@@ -63,7 +63,7 @@ def test_last_vorstand_cannot_be_demoted_or_suspended():
 def test_suspended_user_loses_access():
     owner = signed_in("o4@example.org")
     create_org(owner)
-    staff = add_member(owner, "s4@example.org", "kassenwart")
+    staff = add_user(owner, "s4@example.org", "kassenwart")
     assert staff.get("/org").status_code == 200
     m = next(u for u in owner.get("/org/users").json() if u["email"] == "s4@example.org")
     owner.patch(f"/org/users/{m['membership_id']}", json={"status": "suspended"})

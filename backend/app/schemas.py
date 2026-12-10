@@ -17,10 +17,22 @@ LegalForm = Literal[
     "gmbh",
     "ug",
     "gmbh_co_kg",
+    "eg",
+    "ag",
+    "partg",
+    "kdoer",
     "sonstige",
 ]
 
 Module = Literal["members", "sepa", "compensation", "documents", "payroll_sandbox", "ai"]
+
+# Legal forms whose organisations usually have members: membership is switched on by default
+# for them. Every other legal form can switch it on in the settings.
+MEMBER_LEGAL_FORMS = frozenset({"ev", "verein_nicht_eingetragen", "eg"})
+
+
+def default_modules(legal_form: str) -> list[str]:
+    return ["members"] if legal_form in MEMBER_LEGAL_FORMS else []
 
 
 class ORM(BaseModel):
@@ -64,7 +76,8 @@ class OrgCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     legal_form: LegalForm
     is_nonprofit: bool = False
-    enabled_modules: list[Module] = Field(default_factory=lambda: ["members"])
+    # None = defaults for the legal form (see default_modules)
+    enabled_modules: list[Module] | None = None
 
 
 class OrgUpdateIn(BaseModel):
@@ -169,12 +182,14 @@ class PasswordResetConfirmIn(BaseModel):
     password: str = Field(min_length=12, max_length=256)
 
 
-class MemberUpdateIn(BaseModel):
+class OrgUserUpdateIn(BaseModel):
     role_key: str | None = None
     status: Literal["active", "suspended"] | None = None
 
 
-class MemberOut(BaseModel):
+class OrgUserOut(BaseModel):
+    """A login account's access to an organisation (not a club member)."""
+
     membership_id: UUID
     user_id: UUID
     email: str

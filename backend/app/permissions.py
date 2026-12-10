@@ -17,6 +17,7 @@ class Perm(StrEnum):
     AUDIT_READ = "audit.read"
     MEMBERS_READ = "members.read"
     MEMBERS_MANAGE = "members.manage"
+    MEMBERS_IMPORT = "members.import"
     FINANCE_READ = "finance.read"
     FINANCE_MANAGE = "finance.manage"
     COMPENSATION_READ = "compensation.read"
