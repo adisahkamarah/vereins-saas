@@ -36,6 +36,28 @@ const errors: Record<string, string> = {
   department_out_of_scope: "Du kannst nur Abteilungen vergeben, für die du zuständig bist.",
   member_would_leave_scope: "Das Mitglied muss mindestens einer deiner Abteilungen angehören.",
   invalid_postal_code: "Bitte gib eine gültige Postleitzahl ein (in Deutschland 5 Ziffern).",
+  // CSV import
+  csv_file_required: "Bitte wähle eine CSV-Datei (Endung .csv).",
+  empty_file: "Die Datei ist leer.",
+  no_data_rows: "Die Datei enthält nur eine Kopfzeile und keine Daten.",
+  not_a_text_file: "Das ist keine CSV-Textdatei. Bitte in Excel als „CSV (Trennzeichen-getrennt)“ speichern.",
+  unsupported_encoding: "Die Zeichenkodierung der Datei wird nicht unterstützt. Bitte als UTF-8 oder aus Excel als CSV speichern.",
+  delimiter_not_detected: "Die Spalten konnten nicht erkannt werden. Erlaubte Trennzeichen sind Semikolon, Komma und Tabulator.",
+  malformed_csv: "Die Datei ist fehlerhaft aufgebaut (z. B. ein nicht geschlossenes Anführungszeichen).",
+  cell_too_long: "Ein Feld der Datei ist zu lang (höchstens 5.000 Zeichen).",
+  too_many_rows: "Die Datei hat zu viele Zeilen (höchstens 5.000). Bitte in mehrere Dateien aufteilen.",
+  too_many_columns: "Die Datei hat zu viele Spalten (höchstens 60).",
+  file_too_large: "Die Datei ist zu groß (höchstens 5 MB).",
+  name_fields_required: "Bitte ordne Vorname und Nachname je einer Spalte zu.",
+  field_mapped_twice: "Jedes Feld darf nur einer Spalte zugeordnet werden.",
+  house_number_needs_street: "Eine Hausnummer-Spalte braucht auch eine Straßen-Spalte.",
+  mapping_width_mismatch: "Die Zuordnung passt nicht zur Datei. Bitte lade die Seite neu.",
+  import_closed: "Dieser Import ist bereits abgeschlossen oder abgebrochen.",
+  mapping_required: "Bitte zuerst die Spalten zuordnen.",
+  row_has_errors: "Zeilen mit Fehlern können nicht importiert werden.",
+  row_is_certain_duplicate: "Diese Mitgliedsnummer gibt es schon. Die Zeile kann nicht importiert werden.",
+  import_purged: "Die Inhalte dieses Imports wurden nach 30 Tagen gelöscht.",
+  import_requires_all_members_scope: "Importieren kann nur, wer alle Mitglieder sehen darf.",
 };
 
 /** Modules an organisation can switch on or off. Only built modules are listed here. */
@@ -113,4 +135,9 @@ export const auditActions: Record<string, string> = {
   "member:unarchive": "Mitglied wiederhergestellt",
   "membership_category:create": "Mitgliedskategorie angelegt",
   "membership_category:update": "Mitgliedskategorie geändert",
+  "import:upload": "Importdatei hochgeladen",
+  "import:validate": "Import geprüft",
+  "import:select_rows": "Zeilen für Import gewählt",
+  "import:commit": "Import durchgeführt",
+  "import:cancel": "Import abgebrochen",
 };

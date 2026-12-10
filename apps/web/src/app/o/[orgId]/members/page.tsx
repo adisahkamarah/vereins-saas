@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Search, Tags } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, Tags, Upload } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/messages";
 import {
@@ -26,6 +26,7 @@ const PAGE_SIZE = 25;
 export default function MembersPage() {
   const { orgId, can, session } = useOrg();
   const manage = can("members.manage");
+  const canImport = can("members.import") && session?.member_scope === "all";
   const departments = pickableDepartments(useDepartments(orgId), session);
   const [search, setSearch] = useState("");
   const [params, setParams] = useState<ListParams>({ page: 1, page_size: PAGE_SIZE });
@@ -74,6 +75,14 @@ export default function MembersPage() {
                 Kategorien
               </Button>
             </Link>
+            {canImport && (
+              <Link href={`/o/${orgId}/members/import`}>
+                <Button variant="secondary">
+                  <Upload className="size-4" aria-hidden />
+                  Importieren
+                </Button>
+              </Link>
+            )}
             {manage && (
               <Link href={`/o/${orgId}/members/new`}>
                 <Button>
