@@ -35,6 +35,9 @@ date: likely, can be taken in on purpose; same name: warning), row selection, an
 all-or-nothing commit that checks rules and duplicates again, summary, `GET
 /org/members?import_id=`, an error report CSV with formulas neutralised, and
 `purge_expired_imports()` for the 30-day clean-up (to be scheduled daily in production).
+Increment 2.6: import wizard in the web app (Mitglieder → Importieren): upload, column
+mapping with sample values, preview with filters and per-row choice, confirmation,
+summary with links to the new members, and the error report download.
 
 ## Layout
 
