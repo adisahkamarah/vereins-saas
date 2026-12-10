@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import ARRAY, BigInteger, ForeignKey, Identity, String, Text
+from sqlalchemy import ARRAY, BigInteger, ForeignKey, Identity, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -188,3 +188,43 @@ class UserDepartment(Base):
     org_id: Mapped[UUID]
     org_membership_id: Mapped[UUID] = mapped_column(primary_key=True)
     department_id: Mapped[UUID] = mapped_column(primary_key=True)
+
+
+class ImportJob(Base):
+    __tablename__ = "import_jobs"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="uploaded")
+    file_name: Mapped[str] = mapped_column(Text)
+    file_sha256: Mapped[str] = mapped_column(Text)
+    file_size: Mapped[int]
+    encoding: Mapped[str] = mapped_column(Text)
+    delimiter: Mapped[str] = mapped_column(Text)
+    header: Mapped[list] = mapped_column(JSONB)
+    row_count: Mapped[int]
+    mapping: Mapped[dict | None] = mapped_column(JSONB)
+    options: Mapped[dict | None] = mapped_column(JSONB)
+    summary: Mapped[dict | None] = mapped_column(JSONB)
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    committed_by: Mapped[UUID | None]
+    committed_at: Mapped[datetime | None]
+    purge_after: Mapped[datetime] = mapped_column(server_default=text("now() + interval '30 days'"))
+    purged_at: Mapped[datetime | None]
+
+
+class ImportRow(Base):
+    __tablename__ = "import_rows"
+    org_id: Mapped[UUID]
+    import_id: Mapped[UUID] = mapped_column(primary_key=True)
+    row_no: Mapped[int] = mapped_column(primary_key=True)
+    raw: Mapped[list] = mapped_column(JSONB)
+    normalized: Mapped[dict | None] = mapped_column(JSONB)
+    errors: Mapped[list] = mapped_column(JSONB, default=list)
+    warnings: Mapped[list] = mapped_column(JSONB, default=list)
+    duplicate_of: Mapped[UUID | None]
+    duplicate_reason: Mapped[str | None] = mapped_column(Text)
+    action: Mapped[str | None] = mapped_column(Text)
+    result_membership_id: Mapped[UUID | None]
