@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { alert, createOrg, linkFromMail, login, PASSWORD, register, uniqueEmail } from "./helpers";
+import { totp } from "./totp";
 
 test("protected pages redirect to login", async ({ page }) => {
   await page.goto("/orgs");
@@ -137,4 +138,22 @@ test("mobile layout uses a menu button", async ({ page }) => {
   await page.getByRole("button", { name: "Menü öffnen" }).click();
   await page.getByRole("dialog", { name: "Menü" }).getByRole("link", { name: "Rollen & Rechte" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Rollen & Rechte" })).toBeVisible();
+});
+
+test("switch on two-factor login and sign in with a code", async ({ page }) => {
+  const email = uniqueEmail("mfa");
+  await register(page, "Max MFA", email);
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Einrichten" }).click();
+  await expect(page.getByRole("img", { name: "QR-Code für die Authenticator-App" })).toBeVisible();
+  const secret = (await page.getByTestId("totp-secret").textContent())!.trim();
+  await page.getByLabel("Bestätigungscode").fill(totp(secret));
+  await page.getByRole("button", { name: "Aktivieren" }).click();
+  await expect(page.getByText("Aktiv", { exact: true })).toBeVisible();
+
+  await page.context().clearCookies();
+  await login(page, email);
+  await page.getByLabel("Bestätigungscode").fill(totp(secret));
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page).toHaveURL(/\/orgs/);
 });

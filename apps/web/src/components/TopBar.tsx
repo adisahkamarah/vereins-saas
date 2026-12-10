@@ -10,10 +10,10 @@ export function UserMenu() {
   if (!user) return null;
   return (
     <div className="flex items-center gap-3">
-      <div className="hidden text-right sm:block">
+      <Link href="/account" className="hidden rounded-lg px-2 py-1 text-right hover:bg-slate-50 sm:block">
         <p className="text-sm font-medium leading-tight text-ink">{user.name}</p>
         <p className="text-xs leading-tight text-muted">{user.email}</p>
-      </div>
+      </Link>
       <Button variant="ghost" size="sm" onClick={() => void logout()} aria-label="Abmelden">
         <LogOut className="size-4" aria-hidden />
         <span className="hidden sm:inline">Abmelden</span>

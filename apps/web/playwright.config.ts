@@ -14,6 +14,7 @@ const backendEnv = {
   APP_PUBLIC_BASE_URL: "http://localhost:3000",
   APP_TRUST_PROXY_HEADERS: "true",
   APP_ENCRYPTION_KEY: "e2e-only-key",
+  APP_REGISTER_IP_LIMIT: "100",
 };
 
 export default defineConfig({

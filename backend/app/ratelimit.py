@@ -39,8 +39,15 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _limit(scope: str) -> tuple[int, timedelta]:
+    limit, window = LIMITS[scope]
+    if scope == "register_ip":
+        limit = get_settings().register_ip_limit
+    return limit, window
+
+
 def _count(scope: str, key: str) -> int:
-    _, window = LIMITS[scope]
+    _, window = _limit(scope)
     with get_engine().connect() as c:
         return c.scalar(
             text(
@@ -53,7 +60,7 @@ def _count(scope: str, key: str) -> int:
 
 def check(scope: str, key: str) -> None:
     """Raise 429 when the limit for this scope and key is reached."""
-    limit, window = LIMITS[scope]
+    limit, window = _limit(scope)
     if _count(scope, key) >= limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

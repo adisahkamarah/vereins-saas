@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Only enable when the API is reachable exclusively through a trusted proxy
     # (the Next.js app or a load balancer) that sets X-Forwarded-For.
     trust_proxy_headers: bool = False
+    # Registrations per IP and hour. Raised only for end-to-end tests.
+    register_ip_limit: int = 10
 
 
 @lru_cache
