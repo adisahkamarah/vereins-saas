@@ -28,7 +28,9 @@ PERSON_FIELDS = (
     "country",
 )
 # Membership fields whose values are kept in the audit log; all others by name only.
-AUDIT_VALUE_FIELDS = frozenset({"status", "entry_date", "exit_date", "category_id"})
+AUDIT_VALUE_FIELDS = frozenset(
+    {"status", "entry_date", "exit_date", "category_id", "department_ids"}
+)
 
 
 def _clean(v):
@@ -93,6 +95,7 @@ class MemberIn(_PersonFields):
     status: Literal["antrag", "aktiv"] = "aktiv"
     entry_date: date | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    department_ids: list[UUID] = Field(default_factory=list, max_length=50)
 
     @field_validator("first_name", "last_name", "member_number", mode="before")
     @classmethod
@@ -120,6 +123,8 @@ class MemberUpdateIn(_PersonFields):
     category_id: UUID | None = None
     entry_date: date | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    # Full list of departments (replaces the current ones you are allowed to see).
+    department_ids: list[UUID] | None = Field(default=None, max_length=50)
 
     @field_validator("first_name", "last_name", "member_number", mode="before")
     @classmethod
@@ -152,6 +157,11 @@ class StatusChangeIn(BaseModel):
         return self
 
 
+class DepartmentRef(BaseModel):
+    id: UUID
+    name: str
+
+
 class MemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -175,6 +185,7 @@ class MemberOut(BaseModel):
     postal_code: str | None
     city: str | None
     country: str
+    departments: list[DepartmentRef] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     archived_at: datetime | None
@@ -191,6 +202,7 @@ class MemberListItem(BaseModel):
     category_name: str | None
     entry_date: date | None
     archived: bool
+    department_names: list[str] = Field(default_factory=list)
 
 
 class MemberPage(BaseModel):

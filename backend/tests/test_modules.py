@@ -174,18 +174,17 @@ def test_migration_0004_grants_members_import_to_existing_vorstand(owner_engine)
     cfg = Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
     cfg.set_main_option("script_location", os.path.join(os.path.dirname(__file__), "..", "alembic"))
     cfg.set_main_option("sqlalchemy.url", OWNER_URL)
+    count = text(
+        "SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id "
+        "WHERE rp.permission_key = 'members.import' AND r.org_id = :o"
+    )
+    # Checked in the database: the current API code needs the newest schema.
     command.downgrade(cfg, "0003")
     try:
-        assert "members.import" not in owner.get("/org/me").json()["permissions"]
+        with owner_engine.connect() as c:
+            assert c.scalar(count, {"o": org_id}) == 0
     finally:
         command.upgrade(cfg, "head")
-    assert "members.import" in owner.get("/org/me").json()["permissions"]
     with owner_engine.connect() as c:
-        n = c.scalar(
-            text(
-                "SELECT count(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id "
-                "WHERE rp.permission_key = 'members.import' AND r.org_id = :o"
-            ),
-            {"o": org_id},
-        )
-    assert n == 1
+        assert c.scalar(count, {"o": org_id}) == 1
+    assert "members.import" in owner.get("/org/me").json()["permissions"]

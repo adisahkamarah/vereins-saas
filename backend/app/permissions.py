@@ -1,7 +1,7 @@
 """Permission keys and the system roles seeded into every new organisation.
 
-Department-scoped permissions ("only my department") are planned for phase 2, when
-members and engagements are linked to departments.
+Department scoping ("only my departments") is a property of the role, see
+SYSTEM_ROLE_MEMBER_SCOPE and roles.member_scope.
 """
 
 from enum import StrEnum
@@ -63,3 +63,7 @@ SYSTEM_ROLES: dict[str, tuple[str, frozenset[Perm]]] = {
 }
 
 OWNER_ROLE = "vorstand"
+
+# Which members a role may see and change: all, or only those in the user's departments
+# (and their sub-departments). Seeded per system role; custom roles choose.
+SYSTEM_ROLE_MEMBER_SCOPE: dict[str, str] = {"abteilungsleitung": "own_departments"}

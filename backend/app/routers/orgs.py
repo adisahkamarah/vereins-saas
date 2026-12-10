@@ -3,11 +3,12 @@
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app import audit
 from app.db import set_tenant_context
 from app.deps import DB, Ctx, CurrentUser, OrgContext, require
+from app.grants import check_role_grantable, check_scope_grantable
 from app.models import (
     AuditEvent,
     Department,
@@ -16,8 +17,9 @@ from app.models import (
     Role,
     RolePermission,
     User,
+    UserDepartment,
 )
-from app.permissions import OWNER_ROLE, SYSTEM_ROLES, Perm
+from app.permissions import OWNER_ROLE, SYSTEM_ROLE_MEMBER_SCOPE, SYSTEM_ROLES, Perm
 from app.schemas import (
     AuditEventOut,
     DashboardOut,
@@ -29,8 +31,10 @@ from app.schemas import (
     OrgUserOut,
     OrgUserUpdateIn,
     RoleOut,
+    UserDepartmentsIn,
     default_modules,
 )
+from app.scope import scope_departments
 
 router = APIRouter(tags=["organizations"])
 
@@ -56,7 +60,13 @@ def create_org(body: OrgCreateIn, db: DB, user: CurrentUser) -> Organization:
 
     owner_role_id = None
     for key, (name, perms) in SYSTEM_ROLES.items():
-        role = Role(org_id=org_id, key=key, name=name, is_system=True)
+        role = Role(
+            org_id=org_id,
+            key=key,
+            name=name,
+            is_system=True,
+            member_scope=SYSTEM_ROLE_MEMBER_SCOPE.get(key, "all"),
+        )
         db.add(role)
         db.flush()
         db.add_all(
@@ -110,6 +120,10 @@ def org_session(db: DB, ctx: Ctx) -> OrgSessionOut:
         role_key=role.key,
         role_name=role.name,
         permissions=sorted(ctx.permissions),
+        member_scope=ctx.member_scope,
+        scope_department_ids=(
+            None if (scope := scope_departments(db, ctx)) is None else sorted(scope, key=str)
+        ),
     )
 
 
@@ -175,6 +189,7 @@ def list_roles(db: DB, ctx: OrgContext = require(Perm.ROLES_READ)) -> list[RoleO
             name=r.name,
             is_system=r.is_system,
             permissions=sorted(by_role.get(r.id, [])),
+            member_scope=r.member_scope,
         )
         for r in roles
     ]
@@ -195,6 +210,11 @@ def _user_rows(db: DB) -> list[OrgUserOut]:
         .where(OrgMembership.org_id == func.app_current_org())
         .order_by(User.name)
     ).all()
+    deps: dict[UUID, list[UUID]] = {}
+    for mid, did in db.execute(
+        select(UserDepartment.org_membership_id, UserDepartment.department_id)
+    ):
+        deps.setdefault(mid, []).append(did)
     return [
         OrgUserOut(
             membership_id=m.id,
@@ -203,6 +223,7 @@ def _user_rows(db: DB) -> list[OrgUserOut]:
             name=u.name,
             role_key=r.key,
             status=m.status,
+            department_ids=sorted(deps.get(m.id, []), key=str),
         )
         for m, u, r in rows
     ]
@@ -246,13 +267,7 @@ def update_user(
     if loses_owner and _active_owner_count(db, owner.id) <= 1:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="last_owner")
     if new_role:
-        granted = set(
-            db.scalars(
-                select(RolePermission.permission_key).where(RolePermission.role_id == new_role.id)
-            )
-        )
-        if not granted <= ctx.permissions:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="cannot_grant_unheld_permission")
+        check_role_grantable(db, ctx, new_role)
         m.role_id = new_role.id
     if body.status:
         m.status = body.status
@@ -266,4 +281,49 @@ def update_user(
         action="update",
         diff={"before": before, "after": body.model_dump(exclude_unset=True)},
     )
+    return next(r for r in _user_rows(db) if r.membership_id == m.id)
+
+
+@router.put("/org/users/{membership_id}/departments", response_model=OrgUserOut)
+def set_user_departments(
+    membership_id: UUID,
+    body: UserDepartmentsIn,
+    db: DB,
+    ctx: OrgContext = require(Perm.USERS_MANAGE),
+) -> OrgUserOut:
+    """Departments a user is responsible for (limits roles scoped to own departments)."""
+    # Someone limited to their own departments could otherwise widen anyone's access.
+    check_scope_grantable(ctx, "all")
+    m = db.scalar(
+        select(OrgMembership).where(
+            OrgMembership.id == membership_id, OrgMembership.org_id == ctx.org_id
+        )
+    )
+    if m is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="not_found")
+    wanted = set(body.department_ids)
+    found = set(db.scalars(select(Department.id).where(Department.id.in_(wanted))))
+    if found != wanted:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="unknown_department")
+    before = set(
+        db.scalars(
+            select(UserDepartment.department_id).where(UserDepartment.org_membership_id == m.id)
+        )
+    )
+    if wanted != before:
+        db.execute(delete(UserDepartment).where(UserDepartment.org_membership_id == m.id))
+        db.add_all(
+            UserDepartment(org_id=ctx.org_id, org_membership_id=m.id, department_id=d)
+            for d in wanted
+        )
+        db.flush()
+        audit.record(
+            db,
+            org_id=ctx.org_id,
+            actor_user_id=ctx.user.id,
+            entity="org_membership",
+            entity_id=m.id,
+            action="departments",
+            diff={"before": sorted(map(str, before)), "after": sorted(map(str, wanted))},
+        )
     return next(r for r in _user_rows(db) if r.membership_id == m.id)

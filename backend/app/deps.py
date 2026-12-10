@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.crypto import token_digest
 from app.db import get_db, set_tenant_context
-from app.models import AuthSession, Organization, OrgMembership, RolePermission, User
+from app.models import AuthSession, Organization, OrgMembership, Role, RolePermission, User
 from app.permissions import Perm
 
 SESSION_COOKIE = "vs_session"
@@ -53,6 +53,7 @@ class OrgContext:
     role_id: UUID
     permissions: frozenset[str]
     modules: frozenset[str]
+    member_scope: str = "all"
 
     def has(self, perm: Perm) -> bool:
         return perm.value in self.permissions
@@ -84,6 +85,8 @@ def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header(
         role_id=membership.role_id,
         permissions=frozenset(perms),
         modules=frozenset(modules or ()),
+        member_scope=db.scalar(select(Role.member_scope).where(Role.id == membership.role_id))
+        or "all",
     )
 
 
