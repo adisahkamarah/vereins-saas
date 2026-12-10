@@ -50,6 +50,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t vereins-backend backend
+      - run: docker build --build-arg API_URL=http://api:8000 -t vereins-web apps/web
+      - run: docker compose -f deploy/compose.yaml --env-file deploy/.env.example config --quiet
+
   e2e:
     runs-on: ubuntu-latest
     needs: [backend, web]

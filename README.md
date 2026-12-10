@@ -39,13 +39,21 @@ Increment 2.6: import wizard in the web app (Mitglieder → Importieren): upload
 mapping with sample values, preview with filters and per-row choice, confirmation,
 summary with links to the new members, and the error report download.
 Phase 2 is complete. Saved mappings and undo of an import (increment 2.7) are in the
-backlog. Run `uv run python -m app.maintenance` daily (cron or job runner) in production
-to purge import content older than 30 days.
+backlog.
+
+Phase 3 (employee management and HR) is in progress. Increment 3.0: reliable background
+jobs. A Procrastinate worker (`uv run python -m app.jobs`) runs the daily import purge at
+03:30 German time and an hourly watchdog; every run is recorded once per day in
+`job_runs`, retried up to 5 times, and alerts are raised for dead or overdue jobs.
+`GET /ops/jobs` (header `X-Ops-Token`) reports job health for an uptime monitor.
+Container images and a staging compose setup are in `backend/Dockerfile`,
+`apps/web/Dockerfile` and `deploy/` (see `deploy/README.md`).
 
 ## Layout
 
 - `backend/` FastAPI app (`app/`), Alembic migrations, pytest suite
-- `apps/web/` Next.js frontend (next step)
+- `apps/web/` Next.js frontend
+- `deploy/` container setup for staging (provider-neutral)
 
 ## Run the backend tests
 
