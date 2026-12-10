@@ -20,6 +20,20 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     environment: str = "development"
 
+    # Links in e-mails point to the web app. Tokens travel in the URL fragment (#...),
+    # which browsers never send to any server.
+    public_base_url: str = "http://localhost:3000"
+    mail_backend: str = "console"  # smtp | console | memory
+    mail_from: str = "Vereins-SaaS <no-reply@example.invalid>"
+    smtp_host: str = "localhost"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+
+    # Only enable when the API is reachable exclusively through a trusted proxy
+    # (the Next.js app or a load balancer) that sets X-Forwarded-For.
+    trust_proxy_headers: bool = False
+
 
 @lru_cache
 def get_settings() -> Settings:

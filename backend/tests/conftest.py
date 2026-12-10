@@ -22,9 +22,11 @@ os.environ["APP_DATABASE_URL"] = APP_URL
 os.environ["APP_MIGRATION_DATABASE_URL"] = OWNER_URL
 os.environ["APP_COOKIE_SECURE"] = "false"
 os.environ["APP_ENCRYPTION_KEY"] = "test-key"
+os.environ["APP_MAIL_BACKEND"] = "memory"
+os.environ["APP_PUBLIC_BASE_URL"] = "http://web.test"
 
 TABLES = (
-    "audit_events, departments, org_memberships, role_permissions, roles, organizations, "
+    "auth_attempts, password_reset_tokens, invitations, audit_events, departments, org_memberships, role_permissions, roles, organizations, "
     "sessions, users"
 )
 
@@ -62,6 +64,9 @@ def database() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def clean_tables(database) -> Iterator[None]:
+    from app import mail
+
+    mail.OUTBOX.clear()
     yield
     owner = create_engine(OWNER_URL)
     with owner.begin() as c:

@@ -21,7 +21,6 @@ from app.permissions import OWNER_ROLE, SYSTEM_ROLES, Perm
 from app.schemas import (
     AuditEventOut,
     DashboardOut,
-    MemberAddIn,
     MemberOut,
     MemberUpdateIn,
     MyOrgOut,
@@ -209,42 +208,6 @@ def list_users(db: DB, ctx: OrgContext = require(Perm.ROLES_READ)) -> list[Membe
     return _member_rows(db)
 
 
-@router.post("/org/users", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
-def add_user(body: MemberAddIn, db: DB, ctx: OrgContext = require(Perm.USERS_MANAGE)) -> MemberOut:
-    # Phase 1: only existing accounts can be added. E-mail invitations follow in phase 2.
-    target = db.scalar(select(User).where(User.email == body.email.lower()))
-    if target is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="user_not_found")
-    role = _role_by_key(db, body.role_key)
-    exists = db.scalar(
-        select(OrgMembership).where(
-            OrgMembership.user_id == target.id, OrgMembership.org_id == ctx.org_id
-        )
-    )
-    if exists:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="already_member")
-    m = OrgMembership(org_id=ctx.org_id, user_id=target.id, role_id=role.id)
-    db.add(m)
-    db.flush()
-    audit.record(
-        db,
-        org_id=ctx.org_id,
-        actor_user_id=ctx.user.id,
-        entity="org_membership",
-        entity_id=m.id,
-        action="create",
-        diff={"user_id": str(target.id), "role": role.key},
-    )
-    return MemberOut(
-        membership_id=m.id,
-        user_id=target.id,
-        email=target.email,
-        name=target.name,
-        role_key=role.key,
-        status=m.status,
-    )
-
-
 def _active_owner_count(db: DB, owner_role_id: UUID) -> int:
     return db.scalar(
         select(func.count())
@@ -278,6 +241,13 @@ def update_user(
     if loses_owner and _active_owner_count(db, owner.id) <= 1:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="last_owner")
     if new_role:
+        granted = set(
+            db.scalars(
+                select(RolePermission.permission_key).where(RolePermission.role_id == new_role.id)
+            )
+        )
+        if not granted <= ctx.permissions:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="cannot_grant_unheld_permission")
         m.role_id = new_role.id
     if body.status:
         m.status = body.status

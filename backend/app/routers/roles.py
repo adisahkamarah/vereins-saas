@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 
 from app import audit
 from app.deps import DB, OrgContext, require
-from app.models import OrgMembership, Role, RolePermission
+from app.models import Invitation, OrgMembership, Role, RolePermission
 from app.permissions import Perm
 from app.schemas import RoleCreateIn, RoleOut, RoleUpdateIn
 
@@ -123,6 +123,15 @@ def delete_role(role_id: UUID, db: DB, ctx: OrgContext = require(Perm.ROLES_MANA
     role = _custom_role(db, role_id)
     in_use = db.scalar(
         select(func.count()).select_from(OrgMembership).where(OrgMembership.role_id == role.id)
+    ) or db.scalar(
+        select(func.count())
+        .select_from(Invitation)
+        .where(
+            Invitation.role_id == role.id,
+            Invitation.accepted_at.is_(None),
+            Invitation.revoked_at.is_(None),
+            Invitation.expires_at > func.now(),
+        )
     )
     if in_use:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="role_in_use")

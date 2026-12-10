@@ -1,4 +1,4 @@
-from tests.helpers import create_org, signed_in
+from tests.helpers import add_member, create_org, signed_in
 
 
 def test_create_org_makes_creator_vorstand_and_seeds_roles():
@@ -24,14 +24,10 @@ def test_update_org_and_validation():
     assert c.patch("/org", json={"fiscal_year_start_month": 13}).status_code == 422
 
 
-def test_add_user_with_role_and_permission_enforced():
+def test_member_role_permissions_enforced():
     owner = signed_in("owner@example.org", "Olga")
-    org_id = create_org(owner)
-    staff = signed_in("staff@example.org", "Stefan")
-
-    r = owner.post("/org/users", json={"email": "staff@example.org", "role_key": "mitarbeiter"})
-    assert r.status_code == 201
-    staff.headers["X-Org-Id"] = org_id
+    create_org(owner)
+    staff = add_member(owner, "staff@example.org", "mitarbeiter", "Stefan")
 
     # Mitarbeiter can read departments but not change the organisation or manage users.
     assert staff.get("/org/departments").status_code == 200
@@ -39,29 +35,19 @@ def test_add_user_with_role_and_permission_enforced():
     assert staff.post("/org/departments", json={"name": "Fussball"}).status_code == 403
     assert (
         staff.post(
-            "/org/users", json={"email": "owner@example.org", "role_key": "vorstand"}
+            "/org/invitations", json={"email": "x@example.org", "role_key": "vorstand"}
         ).status_code
         == 403
     )
     assert staff.get("/org/audit-events").status_code == 403
 
 
-def test_unknown_user_and_unknown_role():
+def test_direct_add_endpoint_removed():
     owner = signed_in("o3@example.org")
     create_org(owner)
-    assert (
-        owner.post(
-            "/org/users", json={"email": "ghost@example.org", "role_key": "mitarbeiter"}
-        ).status_code
-        == 404
-    )
     signed_in("real@example.org")
-    assert (
-        owner.post(
-            "/org/users", json={"email": "real@example.org", "role_key": "kaiser"}
-        ).status_code
-        == 422
-    )
+    r = owner.post("/org/users", json={"email": "real@example.org", "role_key": "mitarbeiter"})
+    assert r.status_code == 405
 
 
 def test_last_vorstand_cannot_be_demoted_or_suspended():
@@ -76,11 +62,10 @@ def test_last_vorstand_cannot_be_demoted_or_suspended():
 
 def test_suspended_user_loses_access():
     owner = signed_in("o4@example.org")
-    org_id = create_org(owner)
-    staff = signed_in("s4@example.org")
-    m = owner.post("/org/users", json={"email": "s4@example.org", "role_key": "kassenwart"}).json()
-    staff.headers["X-Org-Id"] = org_id
+    create_org(owner)
+    staff = add_member(owner, "s4@example.org", "kassenwart")
     assert staff.get("/org").status_code == 200
+    m = next(u for u in owner.get("/org/users").json() if u["email"] == "s4@example.org")
     owner.patch(f"/org/users/{m['membership_id']}", json={"status": "suspended"})
     assert staff.get("/org").status_code == 403
 

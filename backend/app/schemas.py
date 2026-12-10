@@ -127,9 +127,46 @@ class DashboardOut(BaseModel):
     recent_activity: list["AuditEventOut"] | None
 
 
-class MemberAddIn(BaseModel):
+class InvitationIn(BaseModel):
     email: EmailStr
     role_key: str
+
+    @field_validator("email")
+    @classmethod
+    def lower(cls, v: str) -> str:
+        return v.lower()
+
+
+class InvitationOut(BaseModel):
+    id: UUID
+    email: str
+    role_key: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class InvitationPreviewOut(BaseModel):
+    org_name: str
+    email: str
+    role_name: str
+    expires_at: datetime
+
+
+class InvitationAcceptedOut(BaseModel):
+    org_id: UUID
+
+
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=12, max_length=256)
 
 
 class MemberUpdateIn(BaseModel):
