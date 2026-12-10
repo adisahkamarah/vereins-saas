@@ -8,15 +8,26 @@ from sqlalchemy import func, select
 from app import audit
 from app.db import set_tenant_context
 from app.deps import DB, Ctx, CurrentUser, OrgContext, require
-from app.models import Organization, OrgMembership, Role, RolePermission, User
+from app.models import (
+    AuditEvent,
+    Department,
+    Organization,
+    OrgMembership,
+    Role,
+    RolePermission,
+    User,
+)
 from app.permissions import OWNER_ROLE, SYSTEM_ROLES, Perm
 from app.schemas import (
+    AuditEventOut,
+    DashboardOut,
     MemberAddIn,
     MemberOut,
     MemberUpdateIn,
     MyOrgOut,
     OrgCreateIn,
     OrgOut,
+    OrgSessionOut,
     OrgUpdateIn,
     RoleOut,
 )
@@ -84,6 +95,39 @@ def my_orgs(db: DB, user: CurrentUser) -> list[MyOrgOut]:
         )
     set_tenant_context(db, user_id=user.id, org_id=None)
     return sorted(result, key=lambda r: r.org.name.lower())
+
+
+@router.get("/org/me", response_model=OrgSessionOut)
+def org_session(db: DB, ctx: Ctx) -> OrgSessionOut:
+    org = db.get(Organization, ctx.org_id)
+    role = db.get(Role, ctx.role_id)
+    return OrgSessionOut(
+        org=OrgOut.model_validate(org),
+        role_key=role.key,
+        role_name=role.name,
+        permissions=sorted(ctx.permissions),
+    )
+
+
+@router.get("/org/dashboard", response_model=DashboardOut)
+def dashboard(db: DB, ctx: Ctx) -> DashboardOut:
+    def count(model, *where) -> int:
+        return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+    recent = None
+    if ctx.has(Perm.AUDIT_READ):
+        recent = [
+            AuditEventOut.model_validate(e)
+            for e in db.scalars(select(AuditEvent).order_by(AuditEvent.id.desc()).limit(8))
+        ]
+    return DashboardOut(
+        active_users=count(
+            OrgMembership, OrgMembership.org_id == ctx.org_id, OrgMembership.status == "active"
+        ),
+        departments=count(Department, Department.archived_at.is_(None)),
+        roles=count(Role),
+        recent_activity=recent,
+    )
 
 
 @router.get("/org", response_model=OrgOut)

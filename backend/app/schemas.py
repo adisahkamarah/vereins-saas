@@ -100,6 +100,33 @@ class RoleOut(BaseModel):
     permissions: list[str]
 
 
+class RoleCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    permissions: list[str] = Field(default_factory=list)
+
+
+class RoleUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    permissions: list[str] | None = None
+
+
+class OrgSessionOut(BaseModel):
+    """What the signed-in user may do in the current organisation (drives the UI only;
+    every endpoint still checks permissions on the server)."""
+
+    org: OrgOut
+    role_key: str
+    role_name: str
+    permissions: list[str]
+
+
+class DashboardOut(BaseModel):
+    active_users: int
+    departments: int
+    roles: int
+    recent_activity: list["AuditEventOut"] | None
+
+
 class MemberAddIn(BaseModel):
     email: EmailStr
     role_key: str
@@ -144,3 +171,6 @@ class AuditEventOut(ORM):
     action: str
     diff: dict
     at: datetime
+
+
+DashboardOut.model_rebuild()

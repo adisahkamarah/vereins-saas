@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.routers import audit_log, auth, departments, orgs
+from app.routers import audit_log, auth, departments, orgs, roles
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_HEADER = "x-requested-with"
@@ -30,5 +30,6 @@ def health() -> dict[str, str]:
 
 app.include_router(auth.router)
 app.include_router(orgs.router)
+app.include_router(roles.router)
 app.include_router(departments.router)
 app.include_router(audit_log.router)

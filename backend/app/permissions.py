@@ -11,6 +11,7 @@ class Perm(StrEnum):
     ORG_MANAGE = "org.manage"
     USERS_MANAGE = "users.manage"
     ROLES_READ = "roles.read"
+    ROLES_MANAGE = "roles.manage"
     DEPARTMENTS_READ = "departments.read"
     DEPARTMENTS_MANAGE = "departments.manage"
     AUDIT_READ = "audit.read"
