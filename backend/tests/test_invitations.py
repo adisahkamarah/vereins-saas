@@ -1,7 +1,7 @@
 from sqlalchemy import text
 
 from app import mail
-from tests.helpers import add_member, create_org, invite, new_client, register, signed_in
+from tests.helpers import add_user, create_org, invite, new_client, register, signed_in
 
 
 def test_invitation_mail_contains_link_with_token_in_fragment():
@@ -89,7 +89,7 @@ def test_cannot_invite_into_role_with_more_rights():
             "permissions": ["users.manage", "roles.read", "departments.read"],
         },
     ).json()
-    inviter = add_member(owner, "inviter@example.org", helper_role["key"])
+    inviter = add_user(owner, "inviter@example.org", helper_role["key"])
     r = inviter.post("/org/invitations", json={"email": "x@example.org", "role_key": "vorstand"})
     assert r.status_code == 403 and r.json()["detail"] == "cannot_grant_unheld_permission"
     r = inviter.post("/org/invitations", json={"email": "x@example.org", "role_key": "mitarbeiter"})

@@ -13,6 +13,12 @@ organisations with Postgres row-level security, roles and permissions, departmen
 append-only audit log. No member, payroll or finance features yet. Everything uses
 synthetic test data; nothing here is certified or legally validated.
 
+Phase 2 (membership management and CSV import) is in progress, in small increments.
+Increment 2.0 (groundwork): switchable modules are enforced by the backend
+(`require(..., module="members")` answers `module_disabled` when a module is off), more
+legal forms (eG, AG, PartG, public-law bodies), default modules per legal form, and the
+`members.import` permission.
+
 ## Layout
 
 - `backend/` FastAPI app (`app/`), Alembic migrations, pytest suite

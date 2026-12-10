@@ -1,4 +1,4 @@
-from tests.helpers import add_member, create_org, signed_in
+from tests.helpers import add_user, create_org, signed_in
 
 
 def test_org_me_and_dashboard():
@@ -14,7 +14,7 @@ def test_org_me_and_dashboard():
 def test_dashboard_hides_activity_without_audit_permission():
     owner = signed_in("o@example.org")
     create_org(owner)
-    staff = add_member(owner, "s@example.org", "mitarbeiter")
+    staff = add_user(owner, "s@example.org", "mitarbeiter")
     assert staff.get("/org/dashboard").json()["recent_activity"] is None
 
 
@@ -33,7 +33,7 @@ def test_custom_role_lifecycle():
     assert role["key"] == "custom_uebungsleiter_koordination" and not role["is_system"]
     r = c.patch(f"/org/roles/{role['id']}", json={"permissions": ["members.read"]})
     assert r.json()["permissions"] == ["members.read"]
-    add_member(c, "x@example.org", role["key"])
+    add_user(c, "x@example.org", role["key"])
     m = next(u for u in c.get("/org/users").json() if u["email"] == "x@example.org")
     assert c.delete(f"/org/roles/{role['id']}").status_code == 409
     c.patch(f"/org/users/{m['membership_id']}", json={"role_key": "mitarbeiter"})
@@ -53,7 +53,7 @@ def test_system_roles_are_read_only_and_unknown_permissions_rejected():
 def test_kassenwart_cannot_manage_roles():
     owner = signed_in("o2@example.org")
     create_org(owner)
-    kw = add_member(owner, "kw@example.org", "kassenwart")
+    kw = add_user(owner, "kw@example.org", "kassenwart")
     assert kw.get("/org/roles").status_code == 200
     r = kw.post("/org/roles", json={"name": "Superuser", "permissions": ["org.manage"]})
     assert r.status_code == 403
@@ -65,7 +65,7 @@ def test_cannot_grant_permission_you_do_not_hold():
     lead = owner.post(
         "/org/roles", json={"name": "Rollenpflege", "permissions": ["roles.manage", "roles.read"]}
     ).json()
-    rm = add_member(owner, "rm@example.org", lead["key"])
+    rm = add_user(owner, "rm@example.org", lead["key"])
     r = rm.post("/org/roles", json={"name": "Escalate", "permissions": ["org.manage"]})
     assert r.status_code == 403 and r.json()["detail"] == "cannot_grant_unheld_permission"
     r = rm.post("/org/roles", json={"name": "Lesen", "permissions": ["roles.read"]})

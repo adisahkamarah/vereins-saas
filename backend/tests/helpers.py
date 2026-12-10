@@ -49,7 +49,7 @@ def invite(owner: TestClient, email: str, role_key: str) -> str:
     return last_token(email)
 
 
-def add_member(owner: TestClient, email: str, role_key: str, name: str = "Member") -> TestClient:
+def add_user(owner: TestClient, email: str, role_key: str, name: str = "Colleague") -> TestClient:
     """Invite `email`, sign them up and accept. Returns their client, set to the org."""
     token = invite(owner, email, role_key)
     member = signed_in(email, name)
