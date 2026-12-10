@@ -37,3 +37,32 @@ def record(
             "diff": json.dumps(diff or {}, default=str),
         },
     )
+
+
+def record_many(
+    db: Session,
+    *,
+    org_id: UUID,
+    actor_user_id: UUID | None,
+    entity: str,
+    action: str,
+    events: list[tuple[Any, dict[str, Any]]],
+) -> None:
+    """Many events of one kind in one round trip, e.g. one per member created by an import."""
+    if not events:
+        return
+    db.flush()
+    db.execute(
+        _INSERT,
+        [
+            {
+                "org_id": org_id,
+                "actor": actor_user_id,
+                "entity": entity,
+                "entity_id": str(entity_id),
+                "action": action,
+                "diff": json.dumps(diff, default=str),
+            }
+            for entity_id, diff in events
+        ],
+    )

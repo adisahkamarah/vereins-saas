@@ -134,7 +134,18 @@ def test_mapping_validates_every_row_without_writing_members(owner, owner_engine
     assert r.status_code == 200, r.text
     job = r.json()
     assert job["status"] == "validated"
-    assert job["summary"] == {"total": 3, "valid": 2, "invalid": 1, "with_warnings": 2}
+    assert job["summary"] == {
+        "total": 3,
+        "valid": 2,
+        "invalid": 1,
+        "with_warnings": 2,
+        "duplicates": 0,
+        "to_create": 2,
+        "created": None,
+        "skipped_duplicates": None,
+        "skipped_by_choice": None,
+        "rejected": None,
+    }
     assert member_rows(owner_engine) == (0, 0)
     assert owner.get("/org/members").json()["total"] == 0
 
