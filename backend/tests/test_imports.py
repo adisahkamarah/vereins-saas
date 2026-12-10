@@ -325,6 +325,9 @@ def test_imports_are_isolated_between_clubs(owner, owner_engine):
         other.get(f"/org/imports/{job['id']}"),
         other.get(f"/org/imports/{job['id']}/rows"),
         map_columns(other, job),
+        other.post(
+            f"/org/imports/{job['id']}/rows/action", json={"row_nos": [2], "action": "skip"}
+        ),
         other.post(f"/org/imports/{job['id']}/cancel"),
     ):
         assert r.status_code == 404, r.text

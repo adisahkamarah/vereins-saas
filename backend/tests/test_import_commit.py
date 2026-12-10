@@ -360,7 +360,7 @@ def test_error_report_before_mapping_and_after_cancel(owner):
 # --- Purge (decision D8) ---------------------------------------------------------------
 
 
-def test_purge_deletes_raw_rows_of_expired_imports_only(owner, owner_engine, app_engine):
+def test_purge_deletes_raw_rows_of_expired_imports_only(owner, owner_engine):
     old = prepared(owner, "1;Anna;Schmidt;;;;;;")
     commit(owner, old)
     fresh = prepared(owner, "2;Ben;Becker;;;;;;")
@@ -374,10 +374,11 @@ def test_purge_deletes_raw_rows_of_expired_imports_only(owner, owner_engine, app
             ),
             {"a": old["id"], "b": other_old["id"]},
         )
-    # The scheduled job runs with the API's database role and no organisation context.
-    with app_engine.begin() as conn:
-        assert conn.scalar(text("SELECT purge_expired_imports()")) == 2
-        assert conn.scalar(text("SELECT purge_expired_imports()")) == 0
+    # The daily job runs with the API's database role and no organisation context.
+    from app.maintenance import purge_expired_imports
+
+    assert purge_expired_imports() == 2
+    assert purge_expired_imports() == 0
     with owner_engine.connect() as conn:
         left = conn.scalars(text("SELECT DISTINCT import_id::text FROM import_rows")).all()
     assert left == [fresh["id"]]

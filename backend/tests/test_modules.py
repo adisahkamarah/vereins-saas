@@ -1,6 +1,7 @@
 """Switchable modules are enforced by the backend, not only hidden in the navigation."""
 
 import os
+import re
 
 import pytest
 from fastapi import APIRouter, FastAPI
@@ -188,3 +189,35 @@ def test_migration_0004_grants_members_import_to_existing_vorstand(owner_engine)
     with owner_engine.connect() as c:
         assert c.scalar(count, {"o": org_id}) == 1
     assert "members.import" in owner.get("/org/me").json()["permissions"]
+
+
+MODULE_PREFIXES = ("/org/members", "/org/membership-categories", "/org/imports")
+DUMMY_ID = "00000000-0000-4000-8000-000000000000"
+
+
+def module_routes() -> list[tuple[str, str]]:
+    """Every method and path of the members module, from the API's own OpenAPI schema."""
+    from app.main import app
+
+    out = []
+    for path, ops in app.openapi()["paths"].items():
+        if path.startswith(MODULE_PREFIXES):
+            concrete = re.sub(r"\{[^}]+\}", DUMMY_ID, path)
+            out.extend((m.upper(), concrete) for m in ops if m in ("get", "post", "put", "patch"))
+    return out
+
+
+def test_every_members_and_import_endpoint_is_blocked_when_the_module_is_off():
+    """Catch-all: any endpoint added under these paths later is covered automatically."""
+    routes = module_routes()
+    assert len(routes) >= 19  # 3 category, 7 member and 9 import endpoints today
+    c = signed_in("vorstand@club.de")
+    create_org(c)
+    set_modules(c, [])
+    for method, path in routes:
+        r = c.request(method, path, params={"file_name": "x.csv"}, json={})
+        assert (r.status_code, r.json().get("detail")) == (403, "module_disabled:members"), (
+            method,
+            path,
+            r.text,
+        )
