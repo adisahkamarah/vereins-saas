@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     # Registrations per IP and hour. Raised only for end-to-end tests.
     register_ip_limit: int = 10
 
+    # Operations (background jobs). Scheduled jobs run in this time zone.
+    jobs_timezone: str = "Europe/Berlin"
+    # Shared secret for GET /ops/jobs (header X-Ops-Token). Empty = endpoint disabled (404).
+    ops_token: str = ""
+    # Where alerts for failed or overdue jobs are e-mailed. Empty = only logged and stored.
+    ops_alert_email: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

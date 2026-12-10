@@ -3,7 +3,17 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.routers import audit_log, auth, departments, imports, invitations, members, orgs, roles
+from app.routers import (
+    audit_log,
+    auth,
+    departments,
+    imports,
+    invitations,
+    members,
+    ops,
+    orgs,
+    roles,
+)
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_HEADER = "x-requested-with"
@@ -47,3 +57,4 @@ app.include_router(departments.router)
 app.include_router(audit_log.router)
 app.include_router(members.router)
 app.include_router(imports.router)
+app.include_router(ops.router)

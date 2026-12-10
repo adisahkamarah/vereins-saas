@@ -1,0 +1,92 @@
+# Provider-neutral container setup for staging (ADR-016). Production uses the same images
+# on whichever host is chosen before the pilot; only the managed database, secrets and the
+# TLS proxy in front of `web` differ.
+#
+#   cp deploy/.env.example deploy/.env    # then set real secrets
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+#
+# Services: db (Postgres 16), migrate (one-off), api, worker (jobs + daily schedule), web.
+# Only `web` is published; the browser never talks to the API directly (ADR-008).
+
+x-backend-env: &backend-env
+  APP_ENVIRONMENT: ${APP_ENVIRONMENT:-staging}
+  APP_DATABASE_URL: postgresql+psycopg://vereins_app:${VEREINS_APP_PASSWORD:?set in .env}@db:5432/vereins
+  APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set in .env}
+  APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:3000}
+  APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
+  APP_TRUST_PROXY_HEADERS: "true"
+  APP_MAIL_BACKEND: ${APP_MAIL_BACKEND:-smtp}
+  APP_MAIL_FROM: ${APP_MAIL_FROM:-}
+  APP_SMTP_HOST: ${APP_SMTP_HOST:-}
+  APP_SMTP_PORT: ${APP_SMTP_PORT:-587}
+  APP_SMTP_USER: ${APP_SMTP_USER:-}
+  APP_SMTP_PASSWORD: ${APP_SMTP_PASSWORD:-}
+  APP_JOBS_TIMEZONE: Europe/Berlin
+  APP_OPS_TOKEN: ${APP_OPS_TOKEN:-}
+  APP_OPS_ALERT_EMAIL: ${APP_OPS_ALERT_EMAIL:-}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      VEREINS_OWNER_PASSWORD: ${VEREINS_OWNER_PASSWORD:?set in .env}
+      VEREINS_APP_PASSWORD: ${VEREINS_APP_PASSWORD:?set in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vereins"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: ../backend
+    image: vereins-backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *backend-env
+      APP_MIGRATION_DATABASE_URL: postgresql+psycopg://vereins_owner:${VEREINS_OWNER_PASSWORD}@db:5432/vereins
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: vereins-backend
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    image: vereins-backend
+    command: ["python", "-m", "app.jobs"]
+    environment: *backend-env
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    image: vereins-web
+    build:
+      context: ../apps/web
+      args:
+        API_URL: http://api:8000
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
