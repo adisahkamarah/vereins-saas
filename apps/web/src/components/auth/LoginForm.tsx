@@ -72,14 +72,14 @@ export function LoginForm() {
       {needsMfa && (
         <Field
           label="Bestätigungscode"
-          hint="6-stelliger Code aus deiner Authenticator-App"
-          inputMode="numeric"
+          hint="6-stelliger Code aus deiner Authenticator-App oder einer deiner Backup-Codes"
           autoComplete="one-time-code"
-          pattern="\d{6}"
-          maxLength={6}
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={20}
           autoFocus
           value={totp}
-          onChange={(e) => setTotp(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => setTotp(e.target.value.trim())}
         />
       )}
       <Button type="submit" className="w-full" loading={busy}>

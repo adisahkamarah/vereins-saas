@@ -28,6 +28,11 @@ class Perm(StrEnum):
 
 ALL = frozenset(Perm)
 
+# Permissions that only take effect for users with 2FA switched on (decision D6). A role may
+# hold them, but without 2FA the backend treats them as missing. Empty until the HR
+# permissions for pay, payroll data and health data arrive (increments 3.2 and 3.5).
+MFA_REQUIRED: frozenset[Perm] = frozenset()
+
 # key -> (German display name, permissions)
 SYSTEM_ROLES: dict[str, tuple[str, frozenset[Perm]]] = {
     "vorstand": ("Vorstand", ALL),

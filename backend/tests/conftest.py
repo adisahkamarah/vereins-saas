@@ -28,7 +28,7 @@ os.environ["APP_PUBLIC_BASE_URL"] = "http://web.test"
 TABLES = (
     "ops_alerts, job_runs, procrastinate_events, procrastinate_periodic_defers, procrastinate_jobs, procrastinate_workers, "
     "import_rows, import_jobs, membership_departments, user_departments, memberships, membership_categories, persons, auth_attempts, password_reset_tokens, invitations, audit_events, departments, org_memberships, role_permissions, roles, organizations, "
-    "sessions, users"
+    "mfa_backup_codes, sessions, users"
 )
 
 

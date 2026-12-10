@@ -6,7 +6,10 @@
 
 const errors: Record<string, string> = {
   invalid_credentials: "E-Mail-Adresse oder Passwort ist falsch.",
-  mfa_required: "Bitte gib den Code aus deiner Authenticator-App ein.",
+  mfa_required: "Bitte gib den Code aus deiner Authenticator-App oder einen Backup-Code ein.",
+  invalid_code: "Der Code stimmt nicht.",
+  mfa_not_enabled: "Die Zwei-Faktor-Anmeldung ist nicht aktiv.",
+  mfa_already_enabled: "Die Zwei-Faktor-Anmeldung ist bereits aktiv.",
   email_taken: "Für diese E-Mail-Adresse gibt es bereits ein Konto.",
   not_authenticated: "Bitte melde dich an.",
   no_access_to_organization: "Du hast keinen Zugriff auf diese Organisation.",
@@ -71,6 +74,9 @@ export const moduleLabels: Record<string, { label: string; description: string }
 export function errorMessage(code: string | undefined, status?: number): string {
   if (code && code in errors) return errors[code];
   if (code?.startsWith("missing_permission")) return "Dafür fehlen dir die Rechte.";
+  if (code?.startsWith("mfa_required_for")) {
+    return "Dieses Recht ist erst mit aktiver Zwei-Faktor-Anmeldung wirksam. Du kannst sie unter „Mein Konto“ einschalten.";
+  }
   if (code?.startsWith("module_disabled")) return "Dieses Modul ist für deine Organisation ausgeschaltet.";
   if (status === 403) return "Dafür fehlen dir die Rechte.";
   if (status === 429) return errors.too_many_attempts;

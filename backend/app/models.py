@@ -124,6 +124,15 @@ class PasswordResetToken(Base):
     used_at: Mapped[datetime | None]
 
 
+class MfaBackupCode(Base):
+    __tablename__ = "mfa_backup_codes"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    code_digest: Mapped[str] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    used_at: Mapped[datetime | None]
+
+
 class Person(Base):
     """Identity and contact data only (ADR-010). Relationships live in their own tables."""
 

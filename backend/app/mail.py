@@ -87,3 +87,52 @@ def reset_mail(to: str, link: str) -> Mail:
             "unverändert.\n"
         ),
     )
+
+
+def _security_notice(to: str, subject: str, what: str) -> Mail:
+    return Mail(
+        to=to,
+        subject=subject,
+        body=(
+            f"Hallo,\n\n{what}\n\n"
+            "Warst du das nicht, ändere bitte sofort dein Passwort (über „Passwort "
+            "vergessen?“ auf der Anmeldeseite) und wende dich an den Support.\n"
+        ),
+    )
+
+
+def login_failures_mail(to: str) -> Mail:
+    return _security_notice(
+        to,
+        "Wiederholte fehlgeschlagene Anmeldeversuche",
+        "für dein Konto gab es in der letzten Stunde viele fehlgeschlagene Anmeldeversuche. "
+        "Anmeldungen von neuen Geräten sind deshalb vorübergehend gesperrt. Von einem Gerät, "
+        "mit dem du dich schon angemeldet hast, kannst du dich weiterhin anmelden.",
+    )
+
+
+def backup_code_used_mail(to: str, remaining: int) -> Mail:
+    return _security_notice(
+        to,
+        "Backup-Code verwendet",
+        f"bei der Anmeldung in dein Konto wurde ein Backup-Code verwendet. Es sind noch "
+        f"{remaining} unbenutzte Backup-Codes übrig. Unter „Mein Konto“ kannst du neue erzeugen.",
+    )
+
+
+def mfa_disabled_mail(to: str) -> Mail:
+    return _security_notice(
+        to,
+        "Zwei-Faktor-Anmeldung ausgeschaltet",
+        "die Zwei-Faktor-Anmeldung für dein Konto wurde ausgeschaltet.",
+    )
+
+
+def mfa_reset_mail(to: str) -> Mail:
+    return _security_notice(
+        to,
+        "Zwei-Faktor-Anmeldung zurückgesetzt",
+        "auf deine Anfrage hin hat der Support die Zwei-Faktor-Anmeldung für dein Konto "
+        "zurückgesetzt. Alle Sitzungen wurden beendet. Bitte melde dich neu an und richte die "
+        "Zwei-Faktor-Anmeldung unter „Mein Konto“ wieder ein.",
+    )

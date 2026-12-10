@@ -53,7 +53,8 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
-    totp_code: str | None = None
+    # A 6-digit authenticator code or one of the user's backup codes.
+    totp_code: str | None = Field(default=None, max_length=32)
 
 
 class UserOut(ORM):
@@ -61,6 +62,8 @@ class UserOut(ORM):
     email: str
     name: str
     mfa_enabled: bool
+    # Only filled by GET /auth/me (unused backup codes, when 2FA is on).
+    backup_codes_remaining: int | None = None
 
 
 class MfaSetupOut(BaseModel):
@@ -70,6 +73,22 @@ class MfaSetupOut(BaseModel):
 
 class MfaCodeIn(BaseModel):
     code: str = Field(pattern=r"^\d{6}$")
+
+
+class MfaEnabledOut(UserOut):
+    # Shown exactly once; only digests are stored.
+    backup_codes: list[str]
+
+
+class MfaConfirmIn(BaseModel):
+    """Re-authentication for changes to the second factor: password plus a current code."""
+
+    password: str = Field(max_length=200)
+    code: str = Field(min_length=6, max_length=32)
+
+
+class BackupCodesOut(BaseModel):
+    backup_codes: list[str]
 
 
 class OrgCreateIn(BaseModel):
@@ -137,6 +156,8 @@ class OrgSessionOut(BaseModel):
     role_key: str
     role_name: str
     permissions: list[str]
+    # Held through the role but inactive until the user switches 2FA on.
+    mfa_pending_permissions: list[str] = []
     member_scope: str = "all"
     # Departments whose members this user may access; None = all members.
     scope_department_ids: list[UUID] | None = None

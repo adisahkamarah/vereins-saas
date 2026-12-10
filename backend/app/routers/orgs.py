@@ -120,6 +120,7 @@ def org_session(db: DB, ctx: Ctx) -> OrgSessionOut:
         role_key=role.key,
         role_name=role.name,
         permissions=sorted(ctx.permissions),
+        mfa_pending_permissions=sorted(ctx.mfa_pending),
         member_scope=ctx.member_scope,
         scope_department_ids=(
             None if (scope := scope_departments(db, ctx)) is None else sorted(scope, key=str)

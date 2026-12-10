@@ -36,6 +36,26 @@ at `GET https://<web-host>/api/ops/jobs` with header `X-Ops-Token: $APP_OPS_TOKE
 answers 200 when every scheduled job is on time and 503 when one is overdue, dead, or the
 scheduler has never run.
 
+## Support: 2FA reset
+
+Only for a person who has lost both their authenticator app and every backup code.
+Organisation admins cannot do this by design.
+
+1. Open a support ticket. Verify the person's identity by a channel other than the
+   account's e-mail (for example a call back to a number already known to their
+   organisation's board, confirmed by a second board member). This check is a manual
+   process that has not been reviewed yet; agree on it before the pilot.
+2. On the server: `docker compose exec api python -m app.admin reset-2fa <email> --ticket <id>`.
+3. The command turns 2FA off, ends every session, records `mfa_reset_by_operator` with the
+   ticket in the audit log, and e-mails the account.
+
+## Content-Security-Policy reports
+
+Browsers send CSP violations to `/api/csp-report`; the API logs them as
+`CSP violation: directive=… blocked=… page=…` (URLs without query or fragment), at most 60
+per IP per 15 minutes. Watch these after each release: a new entry usually means a change
+loads something the policy does not allow.
+
 ## Prerequisites still open
 
 - Hosting provider with managed Postgres, object storage and a data processing agreement.

@@ -49,6 +49,13 @@ jobs. A Procrastinate worker (`uv run python -m app.jobs`) runs the daily import
 Container images and a staging compose setup are in `backend/Dockerfile`,
 `apps/web/Dockerfile` and `deploy/` (see `deploy/README.md`).
 
+Increment 3.1: security. 2FA backup codes (10, single use, shown once), switching 2FA off
+with password plus code, an operator-only 2FA reset (`python -m app.admin reset-2fa`), a
+rule that some permissions only work with 2FA (`permissions.MFA_REQUIRED`, still empty),
+a nonce-based Content-Security-Policy on every page (`apps/web/src/proxy.ts`) with
+violation reports logged by `POST /csp-report`, and a login lockout that a stranger cannot
+trigger from elsewhere (see Security notes).
+
 ## Layout
 
 - `backend/` FastAPI app (`app/`), Alembic migrations, pytest suite
@@ -75,6 +82,14 @@ APP_TEST_ADMIN_URL=postgresql+psycopg://postgres:postgres@localhost:5432/postgre
 - Every org-owned table has `org_id` and a row-level security policy on
   `app_current_org()`, set per request transaction from the `X-Org-Id` header after a
   membership check.
-- Session tokens are stored only as SHA-256 digests; TOTP secrets are encrypted at rest.
+- Session tokens are stored only as SHA-256 digests; TOTP secrets are encrypted at rest;
+  2FA backup codes are stored only as keyed digests (HMAC) bound to the user.
+- Login lockout: 5 failures lock the pair (e-mail, IP), or (e-mail, known device) for a
+  browser that signed in to the account before (`vs_device` cookie, signed, grants no
+  access). Across all IPs, 20 failures per hour block further attempts from unknown
+  browsers for that account and e-mail the owner once; known devices keep working, and a
+  password reset lifts the block. 30 failures per IP per 15 minutes still apply.
+- Pages carry a strict CSP (per-request nonce, `'strict-dynamic'`, no inline scripts,
+  `frame-ancestors 'none'`); API responses carry `default-src 'none'`.
 - Writes require an `X-Requested-With` header (CSRF protection for cookie sessions).
 - The API role can only `SELECT` and `INSERT` audit events.
