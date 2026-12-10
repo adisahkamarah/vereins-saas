@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import secrets
+import time
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
@@ -75,18 +76,40 @@ def backup_code_digest(user_id: object, code: str) -> str:
     return hmac.new(_derived_key("mfa-backup-code"), msg, hashlib.sha256).hexdigest()
 
 
-# Known-device cookie: proves that this browser has signed in to this account before. It
-# grants no access by itself; it only lets the owner's own browser bypass the per-account
-# limit that protects against distributed guessing (see ratelimit / auth.login).
-def new_device_token(user_id: object) -> str:
+# Known-device marker (cookie vs_device): proves that this browser signed in to this account
+# before. It grants no access by itself; it only lets the owner's browser keep its own
+# lockout counter instead of the account-wide one (ratelimit.LIMITS, auth.login).
+# Signed payload: user, the user's device epoch and the issue time. Checked on the server:
+# - expiry: older than DEVICE_MAX_AGE is ignored, whatever the browser keeps;
+# - revocation: raising users.device_epoch (password reset, 2FA off or reset) voids every
+#   marker issued before.
+DEVICE_MAX_AGE_SECONDS = 90 * 24 * 3600
+
+
+def _device_sig(user_id: object, epoch: int, issued: int, nonce: str) -> str:
+    msg = f"{user_id}.{epoch}.{issued}.{nonce}".encode()
+    return hmac.new(_derived_key("device"), msg, hashlib.sha256).hexdigest()
+
+
+def new_device_token(user_id: object, epoch: int, issued: int | None = None) -> str:
+    issued = int(time.time()) if issued is None else issued
     nonce = secrets.token_urlsafe(16)
-    sig = hmac.new(_derived_key("device"), f"{user_id}.{nonce}".encode(), hashlib.sha256)
-    return f"{nonce}.{sig.hexdigest()}"
+    return f"{epoch}.{issued}.{nonce}.{_device_sig(user_id, epoch, issued, nonce)}"
 
 
-def device_token_valid(token: str | None, user_id: object) -> bool:
-    if not token or token.count(".") != 1:
+def device_token_valid(
+    token: str | None, user_id: object, epoch: int, now: float | None = None
+) -> bool:
+    parts = (token or "").split(".")
+    if len(parts) != 4 or not parts[0].isdigit() or not parts[1].isdigit():
         return False
-    nonce, sig = token.split(".")
-    expected = hmac.new(_derived_key("device"), f"{user_id}.{nonce}".encode(), hashlib.sha256)
-    return hmac.compare_digest(sig, expected.hexdigest())
+    tok_epoch, issued, nonce, sig = int(parts[0]), int(parts[1]), parts[2], parts[3]
+    if not hmac.compare_digest(sig, _device_sig(user_id, tok_epoch, issued, nonce)):
+        return False
+    age = (time.time() if now is None else now) - issued
+    return tok_epoch == epoch and 0 <= age < DEVICE_MAX_AGE_SECONDS
+
+
+def device_token_id(token: str) -> str:
+    """Stable per-browser key for the lockout counter (the random part, not the signature)."""
+    return token.split(".")[2]

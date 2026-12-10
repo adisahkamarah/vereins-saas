@@ -85,10 +85,23 @@ APP_TEST_ADMIN_URL=postgresql+psycopg://postgres:postgres@localhost:5432/postgre
 - Session tokens are stored only as SHA-256 digests; TOTP secrets are encrypted at rest;
   2FA backup codes are stored only as keyed digests (HMAC) bound to the user.
 - Login lockout: 5 failures lock the pair (e-mail, IP), or (e-mail, known device) for a
-  browser that signed in to the account before (`vs_device` cookie, signed, grants no
-  access). Across all IPs, 20 failures per hour block further attempts from unknown
-  browsers for that account and e-mail the owner once; known devices keep working, and a
-  password reset lifts the block. 30 failures per IP per 15 minutes still apply.
+  browser that signed in to the account before. Across all IPs, 20 failures per hour block
+  further attempts from unknown browsers for that account and e-mail the owner once; known
+  devices keep working, and a password reset lifts the block. 30 failures per IP per
+  15 minutes still apply.
+- Known-device marker (`vs_device` cookie): HMAC-signed over user, device epoch and issue
+  time; grants no access. Checked on the server: ignored after 90 days, and revoked for
+  all browsers at once (users.device_epoch) by a password reset, switching 2FA off and an
+  operator 2FA reset.
+- TOTP codes are accepted once (RFC 6238 section 5.2): the last accepted 30-second step is
+  stored per user and raised by one conditional UPDATE, for login, switching 2FA on and
+  off, and new backup codes. Codes from the previous and next step are accepted for clock
+  drift, but never one older than or equal to the last used. Backup codes are used up by
+  the same kind of conditional UPDATE; both are tested with concurrent requests.
+- 2FA reset by support: only via `python -m app.admin reset-2fa` on the server, with two
+  different enrolled support operators who each confirm with their own authenticator
+  code, and a ticket. Operators are enrolled with the owner database credentials only.
+  See `deploy/README.md`.
 - Pages carry a strict CSP (per-request nonce, `'strict-dynamic'`, no inline scripts,
   `frame-ancestors 'none'`); API responses carry `default-src 'none'`.
 - Writes require an `X-Requested-With` header (CSRF protection for cookie sessions).

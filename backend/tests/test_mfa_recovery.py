@@ -1,8 +1,11 @@
 """2FA backup codes, deactivation, operator reset and 2FA-only permissions (increment 3.1)."""
 
+import time
+
 import pyotp
 import pytest
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app import admin, mail, permissions
 from app.db import get_engine
@@ -10,11 +13,20 @@ from app.permissions import Perm
 from tests.helpers import PASSWORD, create_org, new_client, signed_in
 
 
+def code(totp: pyotp.TOTP, steps: int = 0) -> str:
+    """Code for the current 30-second step, or one step before or after (all accepted)."""
+    return totp.at(time.time() + 30 * steps)
+
+
 def with_2fa(email: str):
-    """Signed-in client with 2FA on. Returns (client, totp, backup codes)."""
+    """Signed-in client with 2FA on. Returns (client, totp, backup codes).
+
+    Enabled with the PREVIOUS step's code, so a test can still use code(totp) and then
+    code(totp, 1) afterwards: every TOTP code is accepted only once (replay protection).
+    """
     c = signed_in(email)
     totp = pyotp.TOTP(c.post("/auth/2fa/setup").json()["secret"])
-    r = c.post("/auth/2fa/enable", json={"code": totp.now()})
+    r = c.post("/auth/2fa/enable", json={"code": code(totp, -1)})
     assert r.status_code == 200, r.text
     return c, totp, r.json()["backup_codes"]
 
@@ -84,9 +96,9 @@ def test_wrong_backup_codes_count_towards_lockout():
 def test_regenerating_codes_needs_password_and_code_and_voids_old_ones():
     c, totp, old = with_2fa("bea@example.org")
     url = "/auth/2fa/backup-codes"
-    assert c.post(url, json={"password": "wrong-password", "code": totp.now()}).status_code == 400
+    assert c.post(url, json={"password": "wrong-password", "code": code(totp)}).status_code == 400
     assert c.post(url, json={"password": PASSWORD, "code": "123-not-a-code"}).status_code == 400
-    r = c.post(url, json={"password": PASSWORD, "code": totp.now()})
+    r = c.post(url, json={"password": PASSWORD, "code": code(totp)})
     assert r.status_code == 200
     new = r.json()["backup_codes"]
     assert len(new) == 10 and not set(new) & set(old)
@@ -126,10 +138,34 @@ def test_disable_without_2fa_is_refused():
     assert r.status_code == 409
 
 
-def test_operator_reset_turns_off_2fa_ends_sessions_and_is_audited(owner_engine):
+# --- Operator 2FA reset: two distinct, verified operators ---
+
+
+@pytest.fixture
+def operators(owner_engine):
+    """Two enrolled operators (alice, bob). Returns their authenticators by name."""
+    with Session(owner_engine) as db, db.begin():
+        alice = admin.add_operator(db, "alice", None, ask=lambda _: "")
+    alice_totp = pyotp.TOTP(alice)
+    with Session(owner_engine) as db, db.begin():
+        bob = admin.add_operator(db, "bob", "alice", ask=lambda _: code(alice_totp, -1))
+    return {"alice": alice_totp, "bob": pyotp.TOTP(bob)}
+
+
+def answers(*codes: str):
+    it = iter(codes)
+    return lambda _prompt: next(it)
+
+
+def reset(argv, ask):
+    return admin.main(["reset-2fa", *argv], ask=ask)
+
+
+def test_operator_reset_turns_off_2fa_revokes_and_is_audited(owner_engine, operators):
     c, _, _ = with_2fa("bea@example.org")
     mail.OUTBOX.clear()
-    assert admin.main(["reset-2fa", "Bea@example.org", "--ticket", "SUP-1"]) == 0
+    argv = ["Bea@example.org", "--ticket", "SUP-1", "--operator", "alice", "--approved-by", "bob"]
+    assert reset(argv, answers(code(operators["alice"]), code(operators["bob"]))) == 0
     assert c.get("/auth/me").status_code == 401  # session ended
     assert login("bea@example.org").status_code == 200  # no second factor any more
     assert [m.subject for m in mail.OUTBOX] == ["Zwei-Faktor-Anmeldung zurückgesetzt"]
@@ -140,15 +176,79 @@ def test_operator_reset_turns_off_2fa_ends_sessions_and_is_audited(owner_engine)
                 "WHERE action = 'mfa_reset_by_operator'"
             )
         ).one()
-    assert row[0] is None and row[1] == {"ticket": "SUP-1"}
+    diff = row[1]
+    assert row[0] is None
+    assert (diff["ticket"], diff["operator"], diff["approved_by"]) == ("SUP-1", "alice", "bob")
+    assert "@" in diff["server_account"]
 
 
-def test_operator_reset_needs_a_ticket_and_an_account_with_2fa():
+def test_operator_reset_refused_without_two_distinct_valid_operators(operators):
+    with_2fa("bea@example.org")
+    a, b = operators["alice"], operators["bob"]
+    base = ["bea@example.org", "--ticket", "SUP-2"]
+    # Same person twice.
+    assert reset([*base, "--operator", "alice", "--approved-by", "alice"], answers()) == 1
+    # Unknown approver.
+    assert reset([*base, "--operator", "alice", "--approved-by", "mallory"], answers()) == 1
+    # Wrong code for the approver (alice's code typed for bob).
+    assert (
+        reset([*base, "--operator", "alice", "--approved-by", "bob"], answers(code(a), code(a)))
+        == 1
+    )
+    # Malformed ticket.
+    bad = ["bea@example.org", "--ticket", "whatever", "--operator", "alice", "--approved-by", "bob"]
+    assert reset(bad, answers(code(a), code(b))) == 1
+    # Nothing changed: 2FA still on.
+    assert login("bea@example.org").json()["detail"] == "mfa_required"
+
+
+def test_operator_code_cannot_be_replayed(operators):
+    with_2fa("bea@example.org")
+    with_2fa("carl@example.org")
+    a, b = code(operators["alice"]), code(operators["bob"])
+    argv = ["--ticket", "SUP-3", "--operator", "alice", "--approved-by", "bob"]
+    assert reset(["bea@example.org", *argv], answers(a, b)) == 0
+    assert reset(["carl@example.org", *argv], answers(a, b)) == 1
+    assert login("carl@example.org").json()["detail"] == "mfa_required"
+
+
+def test_deactivated_operator_cannot_approve(owner_engine, operators):
+    with_2fa("bea@example.org")
+    with Session(owner_engine) as db, db.begin():
+        admin.deactivate_operator(db, "bob", "alice", ask=lambda _: code(operators["alice"]))
+    argv = ["bea@example.org", "--ticket", "SUP-4", "--operator", "alice", "--approved-by", "bob"]
+    assert reset(argv, answers(code(operators["alice"], 1), code(operators["bob"]))) == 1
+
+
+def test_operator_reset_needs_account_with_2fa_and_ticket(operators):
     signed_in("carl@example.org")
     with pytest.raises(SystemExit):
-        admin.main(["reset-2fa", "carl@example.org"])
-    assert admin.main(["reset-2fa", "carl@example.org", "--ticket", "SUP-2"]) == 1
-    assert admin.main(["reset-2fa", "nobody@example.org", "--ticket", "SUP-3"]) == 1
+        admin.main(["reset-2fa", "carl@example.org", "--operator", "alice", "--approved-by", "bob"])
+    argv = ["--ticket", "SUP-5", "--operator", "alice", "--approved-by", "bob"]
+    a, b = operators["alice"], operators["bob"]
+    assert reset(["carl@example.org", *argv], answers(code(a), code(b))) == 1
+    assert reset(["nobody@example.org", *argv], answers(code(a, 1), code(b, 1))) == 1
+
+
+def test_adding_an_operator_needs_an_existing_operators_code(owner_engine, operators):
+    with Session(owner_engine) as db, db.begin(), pytest.raises(admin.AdminError):
+        admin.add_operator(db, "carol", None, ask=lambda _: "")
+    with Session(owner_engine) as db, db.begin(), pytest.raises(admin.AdminError):
+        admin.add_operator(db, "carol", "alice", ask=lambda _: "000000")
+    with owner_engine.connect() as conn:
+        actions = conn.scalars(
+            text("SELECT action FROM audit_events WHERE entity = 'support_operator' ORDER BY id")
+        ).all()
+    assert actions == ["support_operator_bootstrapped", "support_operator_added"]
+
+
+def test_api_role_cannot_create_or_change_operators():
+    with get_engine().begin() as conn, pytest.raises(Exception, match="permission denied"):
+        conn.execute(
+            text("INSERT INTO support_operators (name, totp_secret_enc) VALUES ('eve', 'x')")
+        )
+    with get_engine().begin() as conn, pytest.raises(Exception, match="permission denied"):
+        conn.execute(text("UPDATE support_operators SET active = true"))
 
 
 def test_operator_reset_is_not_reachable_over_http():
@@ -199,7 +299,8 @@ def test_switching_2fa_off_deactivates_the_permission_at_once(audit_needs_2fa):
     c, totp, _ = with_2fa("owner@example.org")
     create_org(c)
     assert c.get("/org/audit-events").status_code == 200
-    c.post("/auth/2fa/disable", json={"password": PASSWORD, "code": totp.now()})
+    r = c.post("/auth/2fa/disable", json={"password": PASSWORD, "code": code(totp)})
+    assert r.status_code == 200
     assert c.get("/org/audit-events").status_code == 403
 
 

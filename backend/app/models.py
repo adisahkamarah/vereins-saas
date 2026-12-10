@@ -21,6 +21,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     mfa_enabled: Mapped[bool] = mapped_column(default=False)
     totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    # Last accepted TOTP step; raised only by mfa.claim_totp_step (atomic UPDATE).
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    device_epoch: Mapped[int] = mapped_column(server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
@@ -131,6 +134,16 @@ class MfaBackupCode(Base):
     code_digest: Mapped[str] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     used_at: Mapped[datetime | None]
+
+
+class SupportOperator(Base):
+    __tablename__ = "support_operators"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    name: Mapped[str] = mapped_column(Text, unique=True)
+    totp_secret_enc: Mapped[str] = mapped_column(Text)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class Person(Base):

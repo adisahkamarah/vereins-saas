@@ -20,6 +20,8 @@ from sqlalchemy.exc import IntegrityError
 from app import audit, mail, mfa, ratelimit
 from app.config import get_settings
 from app.crypto import (
+    DEVICE_MAX_AGE_SECONDS,
+    device_token_id,
     device_token_valid,
     encrypt,
     hash_password,
@@ -66,7 +68,7 @@ def register(body: RegisterIn, request: Request, db: DB) -> User:
 
 
 DEVICE_COOKIE = "vs_device"
-DEVICE_TTL = timedelta(days=365)
+DEVICE_TTL = timedelta(seconds=DEVICE_MAX_AGE_SECONDS)
 
 
 @router.post("/login", response_model=UserOut)
@@ -84,9 +86,9 @@ def login(
 
     # Lockout keys (see ratelimit.LIMITS). A browser that signed in to this account before
     # is counted on its own, so failures from strangers cannot lock the owner out of it.
-    known_device = user is not None and device_token_valid(vs_device, user.id)
+    known_device = user is not None and device_token_valid(vs_device, user.id, user.device_epoch)
     if known_device:
-        pair_scope, pair_key = "login_device", f"{email}|{vs_device.split('.')[0]}"
+        pair_scope, pair_key = "login_device", f"{email}|{device_token_id(vs_device)}"
     else:
         pair_scope, pair_key = "login_pair", f"{email}|{ip}"
 
@@ -159,7 +161,7 @@ def login(
     if not known_device:
         response.set_cookie(
             DEVICE_COOKIE,
-            new_device_token(user.id),
+            new_device_token(user.id, user.device_epoch),
             httponly=True,
             secure=settings.cookie_secure,
             samesite="strict",
@@ -196,6 +198,7 @@ def mfa_setup(db: DB, user: CurrentUser) -> MfaSetupOut:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="mfa_already_enabled")
     secret = pyotp.random_base32()
     user.totp_secret_enc = encrypt(secret)
+    user.totp_last_step = None  # a new secret starts a new sequence of steps
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="Vereins-SaaS")
     return MfaSetupOut(secret=secret, otpauth_uri=uri)
 
@@ -207,7 +210,7 @@ def mfa_enable(body: MfaCodeIn, db: DB, user: CurrentUser) -> MfaEnabledOut:
     if not user.totp_secret_enc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="mfa_setup_missing")
     ratelimit.check_and_hit("mfa_user", str(user.id))
-    if not mfa.verify_totp(user, body.code):
+    if not mfa.verify_totp(db, user, body.code):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="invalid_code")
     user.mfa_enabled = True
     codes = mfa.issue_backup_codes(db, user)
@@ -332,6 +335,8 @@ def confirm_password_reset(body: PasswordResetConfirmIn, request: Request, db: D
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now)
     )
+    # Known-device markers stop counting too: the password may have been known to others.
+    mfa.revoke_known_devices(db, user.id)
     audit.record(
         db,
         org_id=None,

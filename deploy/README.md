@@ -41,13 +41,36 @@ scheduler has never run.
 Only for a person who has lost both their authenticator app and every backup code.
 Organisation admins cannot do this by design.
 
-1. Open a support ticket. Verify the person's identity by a channel other than the
-   account's e-mail (for example a call back to a number already known to their
-   organisation's board, confirmed by a second board member). This check is a manual
-   process that has not been reviewed yet; agree on it before the pilot.
-2. On the server: `docker compose exec api python -m app.admin reset-2fa <email> --ticket <id>`.
-3. The command turns 2FA off, ends every session, records `mfa_reset_by_operator` with the
-   ticket in the audit log, and e-mails the account.
+**Operators.** Support operators are named people with their own authenticator app.
+They are enrolled with the owner database credentials (`APP_MIGRATION_DATABASE_URL`),
+which the running API does not have; the API role can only read the list:
+
+    docker compose run --rm migrate python -m app.admin add-operator alice
+    docker compose run --rm migrate python -m app.admin add-operator bob --approved-by alice
+    docker compose run --rm migrate python -m app.admin deactivate-operator bob --approved-by alice
+
+The first operator needs no approval (recorded as `support_operator_bootstrapped`); every
+later change needs a current code from another active operator. The authenticator secret
+is shown once.
+
+**Reset.**
+
+1. Open a support ticket (format `SUP-123`). Verify the person's identity by a channel
+   other than the account's e-mail, for example a call back to a number already known to
+   their organisation's board, confirmed by a second board member. This identity check is
+   a manual process that has not been reviewed yet; agree on it before the pilot.
+2. Run, with a second operator present:
+   `docker compose exec api python -m app.admin reset-2fa <email> --ticket SUP-123 --operator alice --approved-by bob`
+   Both operators are asked for a current code from their own authenticator (typed, not
+   passed on the command line). Each code works once.
+3. The command turns 2FA off, ends every session, revokes every known-device marker,
+   records `mfa_reset_by_operator` in the audit log with ticket, operator, approver and the
+   server account (`user@host`) that ran it, and e-mails the account.
+
+**Limits.** Whoever controls the server or the owner database credentials can bypass this
+procedure; the two-operator rule protects against a single operator acting alone and
+against social engineering of one person, not against a compromised server. The ticket
+number is checked for its format only, not against a ticket system.
 
 ## Content-Security-Policy reports
 
