@@ -23,6 +23,16 @@ const errors: Record<string, string> = {
   invalid_or_expired_token: "Der Link ist ungültig oder abgelaufen.",
   invitation_email_mismatch: "Diese Einladung gilt für eine andere E-Mail-Adresse.",
   invitation_pending: "Für diese E-Mail-Adresse gibt es bereits eine offene Einladung.",
+  not_found: "Der Eintrag wurde nicht gefunden.",
+  member_number_taken: "Diese Mitgliedsnummer ist bereits vergeben.",
+  member_number_required: "Die Mitgliedsnummer darf nicht leer sein.",
+  unknown_category: "Diese Kategorie gibt es nicht (mehr).",
+  category_exists: "Eine Kategorie mit diesem Namen gibt es bereits.",
+  invalid_status_change: "Dieser Statuswechsel ist nicht möglich.",
+  member_archived: "Archivierte Mitglieder können nicht geändert werden. Bitte zuerst wiederherstellen.",
+  only_ended_members_can_be_archived: "Nur beendete Mitgliedschaften können archiviert werden.",
+  exit_before_entry: "Das Austrittsdatum liegt vor dem Eintrittsdatum.",
+  invalid_postal_code: "Bitte gib eine gültige Postleitzahl ein (in Deutschland 5 Ziffern).",
 };
 
 /** Modules an organisation can switch on or off. Only built modules are listed here. */

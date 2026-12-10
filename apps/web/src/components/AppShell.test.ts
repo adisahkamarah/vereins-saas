@@ -10,6 +10,11 @@ describe("visibleNav", () => {
   it("shows user and role pages with roles.read", () => {
     expect(labels(["roles.read"])).toEqual(["Übersicht", "Benutzer", "Rollen & Rechte"]);
   });
+  it("shows members only with the module on and members.read", () => {
+    expect(visibleNav("o1", (p) => p === "members.read", ["members"]).map((i) => i.label)).toContain("Mitglieder");
+    expect(visibleNav("o1", (p) => p === "members.read", []).map((i) => i.label)).not.toContain("Mitglieder");
+    expect(visibleNav("o1", () => false, ["members"]).map((i) => i.label)).not.toContain("Mitglieder");
+  });
   it("shows settings only with org.manage", () => {
     expect(labels(["roles.read", "org.manage"])).toContain("Einstellungen");
   });

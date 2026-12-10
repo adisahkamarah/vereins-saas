@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronsUpDown, LayoutDashboard, Menu, Settings, Shield, Users, X } from "lucide-react";
+import { ChevronsUpDown, Contact, LayoutDashboard, Menu, Settings, Shield, Users, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useOrg } from "@/lib/org";
 import type { MyOrg } from "@/lib/types";
@@ -22,6 +22,7 @@ export type NavItem = {
 export function navItems(orgId: string): NavItem[] {
   return [
     { href: `/o/${orgId}`, label: "Übersicht", icon: LayoutDashboard },
+    { href: `/o/${orgId}/members`, label: "Mitglieder", icon: Contact, permission: "members.read", module: "members" },
     { href: `/o/${orgId}/users`, label: "Benutzer", icon: Users, permission: "roles.read" },
     { href: `/o/${orgId}/roles`, label: "Rollen & Rechte", icon: Shield, permission: "roles.read" },
     { href: `/o/${orgId}/settings`, label: "Einstellungen", icon: Settings, permission: "org.manage" },
@@ -95,7 +96,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav aria-label="Hauptnavigation" className="space-y-1">
       {visibleNav(orgId, can, session?.org.enabled_modules ?? []).map(({ href, label, icon: Icon }) => {
-        const active = pathname === href;
+        const active = pathname === href || (href !== `/o/${orgId}` && pathname.startsWith(`${href}/`));
         return (
           <Link
             key={href}
