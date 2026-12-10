@@ -1,0 +1,43 @@
+# Vereins-SaaS
+
+Administration platform for German Vereine that pay people (members, volunteers,
+Übungsleiter, Minijobber, staff). Product UI is German.
+
+Strategy, MVP scope, architecture and decisions live in the central project document
+(Claude Doc, linked from the project). This repository holds the code.
+
+## Status
+
+Phase 1 (foundation), backend part: authentication with TOTP 2FA, multi-tenant
+organisations with Postgres row-level security, roles and permissions, departments,
+append-only audit log. No member, payroll or finance features yet. Everything uses
+synthetic test data; nothing here is certified or legally validated.
+
+## Layout
+
+- `backend/` FastAPI app (`app/`), Alembic migrations, pytest suite
+- `apps/web/` Next.js frontend (next step)
+
+## Run the backend tests
+
+Needs Python 3.12+, [uv](https://docs.astral.sh/uv/) and a local PostgreSQL 16 with a
+superuser. The tests create their own database `vereins_test` and two roles:
+
+- `vereins_owner` owns the tables and runs migrations
+- `vereins_app` is what the API connects as; it is not the owner, so row-level security
+  always applies to it
+
+```bash
+cd backend
+uv sync
+APP_TEST_ADMIN_URL=postgresql+psycopg://postgres:postgres@localhost:5432/postgres uv run pytest -q
+```
+
+## Security notes
+
+- Every org-owned table has `org_id` and a row-level security policy on
+  `app_current_org()`, set per request transaction from the `X-Org-Id` header after a
+  membership check.
+- Session tokens are stored only as SHA-256 digests; TOTP secrets are encrypted at rest.
+- Writes require an `X-Requested-With` header (CSRF protection for cookie sessions).
+- The API role can only `SELECT` and `INSERT` audit events.
