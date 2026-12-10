@@ -21,6 +21,8 @@ legal forms (eG, AG, PartG, public-law bodies), default modules per legal form, 
 Increment 2.1: persons, memberships and membership categories (API only): paginated member
 list with search and filters, status workflow (antrag, aktiv, ruhend, beendet), archiving
 instead of deletion, automatic member numbers, audit without personal values.
+Increment 2.2: member screens in the web app (list, search, filters, add, edit, status
+changes, archive, categories), shown only while the module is on.
 
 ## Layout
 
