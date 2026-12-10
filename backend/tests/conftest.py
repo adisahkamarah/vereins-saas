@@ -26,7 +26,7 @@ os.environ["APP_MAIL_BACKEND"] = "memory"
 os.environ["APP_PUBLIC_BASE_URL"] = "http://web.test"
 
 TABLES = (
-    "auth_attempts, password_reset_tokens, invitations, audit_events, departments, org_memberships, role_permissions, roles, organizations, "
+    "memberships, membership_categories, persons, auth_attempts, password_reset_tokens, invitations, audit_events, departments, org_memberships, role_permissions, roles, organizations, "
     "sessions, users"
 )
 

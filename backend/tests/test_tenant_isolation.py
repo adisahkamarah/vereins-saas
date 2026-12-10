@@ -54,6 +54,9 @@ TENANT_TABLES = [
     "org_memberships",
     "departments",
     "audit_events",
+    "persons",
+    "membership_categories",
+    "memberships",
 ]
 
 
