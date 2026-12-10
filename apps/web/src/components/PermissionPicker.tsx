@@ -5,7 +5,7 @@ import { permissionLabels } from "@/lib/messages";
 export const permissionGroups: { label: string; keys: string[] }[] = [
   { label: "Organisation", keys: ["org.manage", "users.manage", "roles.read", "roles.manage", "audit.read"] },
   { label: "Abteilungen", keys: ["departments.read", "departments.manage"] },
-  { label: "Mitglieder", keys: ["members.read", "members.manage"] },
+  { label: "Mitglieder", keys: ["members.read", "members.manage", "members.import"] },
   { label: "Finanzen und Vergütung", keys: ["finance.read", "finance.manage", "compensation.read", "compensation.manage"] },
   { label: "Dokumente", keys: ["documents.read", "documents.manage"] },
 ];

@@ -25,9 +25,18 @@ const errors: Record<string, string> = {
   invitation_pending: "Für diese E-Mail-Adresse gibt es bereits eine offene Einladung.",
 };
 
+/** Modules an organisation can switch on or off. Only built modules are listed here. */
+export const moduleLabels: Record<string, { label: string; description: string }> = {
+  members: {
+    label: "Mitgliederverwaltung",
+    description: "Mitglieder, Kategorien, Abteilungen und CSV-Import. Beim Ausschalten bleiben alle Daten erhalten.",
+  },
+};
+
 export function errorMessage(code: string | undefined, status?: number): string {
   if (code && code in errors) return errors[code];
   if (code?.startsWith("missing_permission")) return "Dafür fehlen dir die Rechte.";
+  if (code?.startsWith("module_disabled")) return "Dieses Modul ist für deine Organisation ausgeschaltet.";
   if (status === 403) return "Dafür fehlen dir die Rechte.";
   if (status === 429) return errors.too_many_attempts;
   return "Etwas ist schiefgelaufen. Bitte versuche es erneut.";
@@ -43,6 +52,7 @@ export const permissionLabels: Record<string, string> = {
   "audit.read": "Änderungsprotokoll ansehen",
   "members.read": "Mitglieder ansehen",
   "members.manage": "Mitglieder verwalten",
+  "members.import": "Mitglieder importieren",
   "finance.read": "Finanzen ansehen",
   "finance.manage": "Finanzen verwalten",
   "compensation.read": "Vergütungen ansehen",
@@ -62,6 +72,10 @@ export const legalForms: Record<string, string> = {
   gmbh: "GmbH",
   ug: "UG (haftungsbeschränkt)",
   gmbh_co_kg: "GmbH & Co. KG",
+  eg: "Eingetragene Genossenschaft (eG)",
+  ag: "Aktiengesellschaft (AG)",
+  partg: "Partnerschaftsgesellschaft",
+  kdoer: "Körperschaft des öffentlichen Rechts",
   sonstige: "Sonstige",
 };
 

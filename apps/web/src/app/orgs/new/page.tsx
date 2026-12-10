@@ -31,7 +31,8 @@ export default function NewOrgPage() {
             try {
               const org = await api<Org>("/orgs", {
                 method: "POST",
-                body: { ...values, enabled_modules: ["members"] },
+                // No enabled_modules: the backend picks the defaults for the legal form.
+                body: values,
               });
               router.push(`/o/${org.id}`);
             } catch (e) {
