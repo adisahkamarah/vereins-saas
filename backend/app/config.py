@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_is_none(cls, v):
         return None if v == "" else v
+
     session_ttl_hours: int = 12
     cookie_secure: bool = True
     environment: str = "development"
