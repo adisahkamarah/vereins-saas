@@ -188,7 +188,12 @@ def test_the_worker_runs_the_scheduled_purge_once_per_day(owner, owner_engine):
     row = run_row(owner_engine, PURGE_IMPORTS.name, "2026-12-10")
     assert (row.attempts, row.affected_count) == (1, 1)
     with owner_engine.connect() as c:
-        statuses = c.scalars(text("SELECT status::text FROM procrastinate_jobs")).all()
+        # Only the purge jobs: within 10 minutes after a real :05 tick the worker also
+        # catches up on that hour's watchdog, which must not make this test flaky.
+        statuses = c.scalars(
+            text("SELECT status::text FROM procrastinate_jobs WHERE task_name = :t"),
+            {"t": PURGE_IMPORTS.name},
+        ).all()
     assert statuses == ["succeeded", "succeeded"]
 
 
@@ -203,7 +208,10 @@ def test_a_failing_purge_is_retried_by_the_queue(owner_engine, monkeypatch):
         purge_expired_imports_task.defer(timestamp=ts)
     app.run_worker(queues=[QUEUE], wait=False)
     with owner_engine.begin() as c:
-        job = c.execute(text("SELECT status::text, attempts FROM procrastinate_jobs")).one()
+        job = c.execute(
+            text("SELECT status::text, attempts FROM procrastinate_jobs WHERE task_name = :t"),
+            {"t": PURGE_IMPORTS.name},
+        ).one()
         assert job.status == "todo" and job.attempts == 1  # scheduled for a retry
         c.execute(text("UPDATE procrastinate_jobs SET scheduled_at = now()"))  # skip the wait
     app.run_worker(queues=[QUEUE], wait=False)

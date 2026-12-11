@@ -9,6 +9,7 @@ from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import permissions
 from app.crypto import token_digest
 from app.db import get_db, set_tenant_context
 from app.models import AuthSession, Organization, OrgMembership, Role, RolePermission, User
@@ -55,8 +56,14 @@ class OrgContext:
     modules: frozenset[str]
     member_scope: str = "all"
 
+    # Held through the role but inactive until the user switches 2FA on.
+    mfa_pending: frozenset[str] = frozenset()
+
     def has(self, perm: Perm) -> bool:
         return perm.value in self.permissions
+
+    def needs_mfa_for(self, perm: Perm) -> bool:
+        return perm.value in self.mfa_pending
 
     def module_enabled(self, module: str) -> bool:
         return module in self.modules
@@ -74,16 +81,26 @@ def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header(
     if membership is None:
         # Same answer for "org does not exist" and "not a member": no information leak.
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="no_access_to_organization")
-    perms = db.scalars(
-        select(RolePermission.permission_key).where(RolePermission.role_id == membership.role_id)
-    ).all()
+    held = frozenset(
+        db.scalars(
+            select(RolePermission.permission_key).where(
+                RolePermission.role_id == membership.role_id
+            )
+        ).all()
+    )
+    # Central rule (decision D6): a 2FA-only permission is inactive without 2FA, everywhere
+    # (endpoint checks, ctx.has, what a user may grant, what the UI is told).
+    pending = (
+        frozenset() if user.mfa_enabled else held & {p.value for p in permissions.MFA_REQUIRED}
+    )
     modules = db.scalar(select(Organization.enabled_modules).where(Organization.id == x_org_id))
     return OrgContext(
         user=user,
         org_id=x_org_id,
         membership_id=membership.id,
         role_id=membership.role_id,
-        permissions=frozenset(perms),
+        permissions=held - pending,
+        mfa_pending=pending,
         modules=frozenset(modules or ()),
         member_scope=db.scalar(select(Role.member_scope).where(Role.id == membership.role_id))
         or "all",
@@ -108,6 +125,8 @@ def require(perm: Perm, *, module: str | None = None):
 
     def checker(ctx: Ctx) -> OrgContext:
         _check_module(ctx, module)
+        if ctx.needs_mfa_for(perm):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"mfa_required_for:{perm}")
         if not ctx.has(perm):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"missing_permission:{perm}")
         return ctx

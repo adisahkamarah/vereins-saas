@@ -16,14 +16,22 @@ from app.db import get_engine
 MINUTE = timedelta(minutes=1)
 
 # scope -> (max attempts, window)
+#
+# Login (see auth.login): failed attempts lock the pair (e-mail, IP), or (e-mail, known
+# device) for a browser that has signed in to the account before, so a stranger cannot lock
+# the owner out from elsewhere. "login_email" is the slower brute-force guard across all
+# IPs; it only applies to browsers that are not a known device of the account.
 LIMITS: dict[str, tuple[int, timedelta]] = {
-    "login_email": (5, 15 * MINUTE),
+    "login_pair": (5, 15 * MINUTE),
+    "login_device": (5, 15 * MINUTE),
+    "login_email": (20, 60 * MINUTE),
     "login_ip": (30, 15 * MINUTE),
     "register_ip": (10, 60 * MINUTE),
     "reset_email": (3, 60 * MINUTE),
     "reset_ip": (10, 60 * MINUTE),
     "token_ip": (30, 15 * MINUTE),
     "mfa_user": (5, 15 * MINUTE),
+    "csp_ip": (60, 15 * MINUTE),
 }
 
 
@@ -44,6 +52,14 @@ def _limit(scope: str) -> tuple[int, timedelta]:
     if scope == "register_ip":
         limit = get_settings().register_ip_limit
     return limit, window
+
+
+def limit_of(scope: str) -> int:
+    return _limit(scope)[0]
+
+
+def count(scope: str, key: str) -> int:
+    return _count(scope, key)
 
 
 def _count(scope: str, key: str) -> int:

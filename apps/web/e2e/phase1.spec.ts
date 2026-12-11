@@ -147,13 +147,18 @@ test("switch on two-factor login and sign in with a code", async ({ page }) => {
   await page.getByRole("button", { name: "Einrichten" }).click();
   await expect(page.getByRole("img", { name: "QR-Code für die Authenticator-App" })).toBeVisible();
   const secret = (await page.getByTestId("totp-secret").textContent())!.trim();
-  await page.getByLabel("Bestätigungscode").fill(totp(secret));
+  const enableCode = totp(secret);
+  await page.getByLabel("Bestätigungscode").fill(enableCode);
   await page.getByRole("button", { name: "Aktivieren" }).click();
   await expect(page.getByText("Aktiv", { exact: true })).toBeVisible();
 
   await page.context().clearCookies();
   await login(page, email);
-  await page.getByLabel("Bestätigungscode").fill(totp(secret));
+  // The code that switched 2FA on is used up (each code works once); the next step's works.
+  await page.getByLabel("Bestätigungscode").fill(enableCode);
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toBeVisible();
+  await page.getByLabel("Bestätigungscode").fill(totp(secret, Date.now() + 30_000));
   await page.getByRole("button", { name: "Anmelden" }).click();
   await expect(page).toHaveURL(/\/orgs/);
 });

@@ -1,4 +1,11 @@
-export type User = { id: string; email: string; name: string; mfa_enabled: boolean };
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  mfa_enabled: boolean;
+  /** Unused 2FA backup codes (only from /auth/me, when 2FA is on). */
+  backup_codes_remaining?: number | null;
+};
 
 export type Org = {
   id: string;
@@ -14,6 +21,8 @@ export type MyOrg = { org: Org; role_key: string; role_name: string };
 
 export type OrgSession = MyOrg & {
   permissions: string[];
+  /** Held through the role but inactive until 2FA is switched on. */
+  mfa_pending_permissions?: string[];
   member_scope: MemberScope;
   /** Departments whose members the user may access; null = all members. */
   scope_department_ids: string[] | null;

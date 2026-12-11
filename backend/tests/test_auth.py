@@ -1,3 +1,5 @@
+import time
+
 import pyotp
 
 from tests.helpers import PASSWORD, new_client, signed_in
@@ -59,15 +61,18 @@ def test_two_factor_flow():
         ).status_code
         == 400
     )
-    assert c.post("/auth/2fa/enable", json={"code": totp.now()}).json()["mfa_enabled"] is True
+    enable_code = totp.now()
+    assert c.post("/auth/2fa/enable", json={"code": enable_code}).json()["mfa_enabled"] is True
 
     fresh = new_client()
     r = fresh.post("/auth/login", json={"email": "fritz@example.org", "password": PASSWORD})
     assert r.status_code == 401 and r.json()["detail"] == "mfa_required"
-    r = fresh.post(
-        "/auth/login",
-        json={"email": "fritz@example.org", "password": PASSWORD, "totp_code": totp.now()},
-    )
+    # The code that switched 2FA on is used up (TOTP replay protection, increment 3.1);
+    # the next 30-second step's code is accepted.
+    login_body = {"email": "fritz@example.org", "password": PASSWORD, "totp_code": enable_code}
+    assert fresh.post("/auth/login", json=login_body).status_code == 401
+    login_body["totp_code"] = totp.at(time.time() + 30)
+    r = fresh.post("/auth/login", json=login_body)
     assert r.status_code == 200
 
 

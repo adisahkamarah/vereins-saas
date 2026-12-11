@@ -40,6 +40,21 @@ describe("LoginForm", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("accepts a backup code instead of the 6-digit code", async () => {
+    apiMock.mockRejectedValueOnce(new ApiError(401, "mfa_required"));
+    apiMock.mockResolvedValueOnce({});
+    render(<LoginForm />);
+    await fillAndSubmit();
+    await userEvent.type(await screen.findByLabelText("Bestätigungscode"), "abcde-fghjk");
+    await userEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+    await vi.waitFor(() =>
+      expect(apiMock).toHaveBeenLastCalledWith("/auth/login", {
+        method: "POST",
+        body: { email: "a@example.org", password: "secret-password-1", totp_code: "abcde-fghjk" },
+      }),
+    );
+  });
+
   it("shows a neutral error for wrong credentials", async () => {
     apiMock.mockRejectedValueOnce(new ApiError(401, "invalid_credentials"));
     render(<LoginForm />);
