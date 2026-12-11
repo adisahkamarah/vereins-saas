@@ -100,6 +100,13 @@ export const permissionLabels: Record<string, string> = {
   "compensation.manage": "Vergütungen verwalten",
   "documents.read": "Dokumente ansehen",
   "documents.manage": "Dokumente verwalten",
+  "hr.read": "Personal ansehen",
+  "hr.manage": "Personal verwalten",
+  "hr.absences.approve": "Abwesenheiten genehmigen",
+  "hr.pay.read": "Gehälter ansehen (2FA)",
+  "hr.pay.manage": "Gehälter verwalten (2FA)",
+  "hr.payroll_data": "Lohnabrechnungsdaten (2FA)",
+  "hr.health": "Gesundheitsdaten (2FA)",
 };
 
 export const legalForms: Record<string, string> = {

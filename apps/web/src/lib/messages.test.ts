@@ -24,3 +24,10 @@ describe("permission labels", () => {
     }
   });
 });
+
+describe("HR permission labels", () => {
+  it("exist for every HR permission, so role badges never show raw keys", () => {
+    const hr = ["hr.read", "hr.manage", "hr.absences.approve", "hr.pay.read", "hr.pay.manage", "hr.payroll_data", "hr.health"];
+    for (const key of hr) expect(permissionLabels[key], key).toBeTruthy();
+  });
+});

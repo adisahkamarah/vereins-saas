@@ -7,7 +7,13 @@ def test_create_org_makes_creator_vorstand_and_seeds_roles():
     orgs = c.get("/orgs").json()
     assert [(o["org"]["id"], o["role_key"]) for o in orgs] == [(org_id, "vorstand")]
     roles = {r["key"]: r for r in c.get("/org/roles").json()}
-    assert set(roles) == {"vorstand", "kassenwart", "abteilungsleitung", "mitarbeiter"}
+    assert set(roles) == {
+        "vorstand",
+        "kassenwart",
+        "abteilungsleitung",
+        "personalverwaltung",
+        "mitarbeiter",
+    }
     assert "org.manage" in roles["vorstand"]["permissions"]
     assert "org.manage" not in roles["kassenwart"]["permissions"]
 

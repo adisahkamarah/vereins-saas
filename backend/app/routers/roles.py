@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 
 from app import audit
 from app.deps import DB, OrgContext, require
-from app.grants import check_scope_grantable, touches_members
+from app.grants import check_scopes_grantable, role_scopes
 from app.models import Invitation, OrgMembership, Role, RolePermission
 from app.permissions import Perm
 from app.schemas import RoleCreateIn, RoleOut, RoleUpdateIn
@@ -36,6 +36,7 @@ def _role_out(db: DB, role: Role) -> RoleOut:
         is_system=role.is_system,
         permissions=sorted(perms),
         member_scope=role.member_scope,
+        hr_scope=role.hr_scope,
     )
 
 
@@ -43,7 +44,7 @@ def _check_grantable(ctx: OrgContext, permissions: list[str]) -> None:
     unknown = set(permissions) - {p.value for p in Perm}
     if unknown:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="unknown_permission")
-    if not set(permissions) <= ctx.permissions:
+    if not set(permissions) <= ctx.grantable():
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="cannot_grant_unheld_permission")
 
 
@@ -70,8 +71,9 @@ def create_role(
     body: RoleCreateIn, db: DB, ctx: OrgContext = require(Perm.ROLES_MANAGE)
 ) -> RoleOut:
     _check_grantable(ctx, body.permissions)
-    if touches_members(body.permissions):
-        check_scope_grantable(ctx, body.member_scope)
+    check_scopes_grantable(
+        ctx, body.permissions, {"members": body.member_scope, "hr": body.hr_scope}
+    )
     key = _slug(body.name)
     if db.scalar(select(Role).where(Role.key == key)):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="role_exists")
@@ -81,6 +83,7 @@ def create_role(
         name=body.name,
         is_system=False,
         member_scope=body.member_scope,
+        hr_scope=body.hr_scope,
     )
     db.add(role)
     db.flush()
@@ -110,13 +113,14 @@ def update_role(
         role.name = body.name
     if body.member_scope is not None:
         role.member_scope = body.member_scope
-    if body.member_scope is not None or body.permissions is not None:
+    if body.hr_scope is not None:
+        role.hr_scope = body.hr_scope
+    if any(v is not None for v in (body.member_scope, body.hr_scope, body.permissions)):
         held = db.scalars(
             select(RolePermission.permission_key).where(RolePermission.role_id == role.id)
         ).all()
         perms = body.permissions if body.permissions is not None else held
-        if touches_members(perms):
-            check_scope_grantable(ctx, role.member_scope)
+        check_scopes_grantable(ctx, perms, role_scopes(role))
     if body.permissions is not None:
         _check_grantable(ctx, body.permissions)
         db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))

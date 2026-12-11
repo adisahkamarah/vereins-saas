@@ -12,7 +12,9 @@ import { Alert, Badge, Button, Card, Field, PageHeader, SelectField, Spinner } f
 export default function RolesPage() {
   const { orgId, can, session } = useOrg();
   const manage = can("roles.manage");
-  const grantable = session?.permissions ?? [];
+  // What the role holds, including permissions still waiting for this user's 2FA: the
+  // backend lets holders hand those out (the receiver needs 2FA to use them).
+  const grantable = [...(session?.permissions ?? []), ...(session?.mfa_pending_permissions ?? [])];
   const [roles, setRoles] = useState<Role[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

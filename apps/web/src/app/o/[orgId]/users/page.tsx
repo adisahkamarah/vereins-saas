@@ -17,7 +17,8 @@ export default function UsersPage() {
   const { user: me } = useSession();
   const manage = can("users.manage");
   // Only users who see all members may change who is responsible for which department.
-  const manageDepartments = manage && session?.member_scope === "all";
+  // The backend refuses department changes to anyone limited to own departments in any module.
+  const manageDepartments = manage && session?.member_scope === "all" && session?.hr_scope === "all";
   const departments = useDepartments(orgId, true) ?? [];
   const [users, setUsers] = useState<OrgUser[] | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);

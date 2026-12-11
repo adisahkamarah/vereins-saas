@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import admin, mail, permissions
 from app.db import get_engine
 from app.permissions import Perm
-from tests.helpers import PASSWORD, create_org, new_client, signed_in
+from tests.helpers import PASSWORD, add_user, create_org, new_client, signed_in
 
 
 def code(totp: pyotp.TOTP, steps: int = 0) -> str:
@@ -285,10 +285,32 @@ def test_permission_needing_2fa_works_with_2fa(audit_needs_2fa):
     assert "audit.read" in session["permissions"] and session["mfa_pending_permissions"] == []
 
 
-def test_permission_needing_2fa_cannot_be_granted_without_2fa(audit_needs_2fa):
+def test_holder_without_2fa_can_grant_a_permission_needing_2fa(audit_needs_2fa):
+    """3.2 rule: you may grant what your role holds, even if it is 2FA-pending for you.
+
+    The receiver still cannot use it until they set up 2FA themselves.
+    """
     c = signed_in("owner@example.org")
     create_org(c)
     r = c.post(
+        "/org/roles",
+        json={"name": "Prüfer", "permissions": ["audit.read"], "member_scope": "all"},
+    )
+    assert r.status_code == 201, r.text
+    staff = add_user(c, "pruefer@example.org", r.json()["key"])
+    assert staff.get("/org/audit-events").status_code == 403
+    assert staff.get("/org/me").json()["mfa_pending_permissions"] == ["audit.read"]
+
+
+def test_non_holder_cannot_grant_a_permission_needing_2fa(audit_needs_2fa):
+    owner = signed_in("owner@example.org")
+    create_org(owner)
+    roles = owner.post(
+        "/org/roles",
+        json={"name": "Rollenpflege", "permissions": ["roles.manage"], "member_scope": "all"},
+    ).json()
+    admin = add_user(owner, "roles@example.org", roles["key"])
+    r = admin.post(
         "/org/roles",
         json={"name": "Prüfer", "permissions": ["audit.read"], "member_scope": "all"},
     )
@@ -304,6 +326,8 @@ def test_switching_2fa_off_deactivates_the_permission_at_once(audit_needs_2fa):
     assert c.get("/org/audit-events").status_code == 403
 
 
-def test_no_permission_needs_2fa_yet():
-    """Guard: adding one is a deliberate change (3.2/3.5) that must update this test."""
-    assert permissions.MFA_REQUIRED == frozenset()
+def test_exactly_the_hr_pay_payroll_and_health_permissions_need_2fa():
+    """Guard: changing this set is a deliberate security change that must update this test."""
+    assert permissions.MFA_REQUIRED == frozenset(
+        {Perm.HR_PAY_READ, Perm.HR_PAY_MANAGE, Perm.HR_PAYROLL_DATA, Perm.HR_HEALTH}
+    )

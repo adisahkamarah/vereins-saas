@@ -24,6 +24,8 @@ export type OrgSession = MyOrg & {
   /** Held through the role but inactive until 2FA is switched on. */
   mfa_pending_permissions?: string[];
   member_scope: MemberScope;
+  /** Department scope for HR data, set separately from the member scope. */
+  hr_scope: MemberScope;
   /** Departments whose members the user may access; null = all members. */
   scope_department_ids: string[] | null;
 };
@@ -35,6 +37,7 @@ export type Role = {
   is_system: boolean;
   permissions: string[];
   member_scope: MemberScope;
+  hr_scope: MemberScope;
 };
 
 export type MemberScope = "all" | "own_departments";

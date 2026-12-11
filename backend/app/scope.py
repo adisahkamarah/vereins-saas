@@ -1,4 +1,8 @@
-"""Department scope: which departments' members a user may access (decision D7)."""
+"""Department scope: which departments' people a user may access (decisions D7, D5).
+
+The scope is set per module on the role: a role can see all members but only the
+employees of its own departments, or the other way round.
+"""
 
 from uuid import UUID
 
@@ -19,8 +23,9 @@ _SCOPE_SQL = text(
 )
 
 
-def scope_departments(db: Session, ctx: OrgContext) -> set[UUID] | None:
-    """None = all members; otherwise the departments whose members the user may access."""
-    if ctx.member_scope == "all":
+def scope_departments(db: Session, ctx: OrgContext, module: str = "members") -> set[UUID] | None:
+    """None = everyone; otherwise the departments whose people (in `module`) the user may
+    access."""
+    if ctx.scope_for(module) == "all":
         return None
     return set(db.scalars(_SCOPE_SQL, {"m": ctx.membership_id}))
