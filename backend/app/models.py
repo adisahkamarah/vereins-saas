@@ -47,6 +47,8 @@ class Organization(Base):
     creditor_id: Mapped[str | None] = mapped_column(Text)
     fiscal_year_start_month: Mapped[int] = mapped_column(default=1)
     enabled_modules: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    has_members: Mapped[bool | None]
+    employs_people: Mapped[bool | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
     archived_at: Mapped[datetime | None]
@@ -60,6 +62,7 @@ class Role(Base):
     name: Mapped[str] = mapped_column(Text)
     is_system: Mapped[bool] = mapped_column(default=False)
     member_scope: Mapped[str] = mapped_column(Text, default="all")
+    hr_scope: Mapped[str] = mapped_column(Text, default="all")
 
 
 class RolePermission(Base):

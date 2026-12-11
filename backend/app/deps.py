@@ -55,6 +55,7 @@ class OrgContext:
     permissions: frozenset[str]
     modules: frozenset[str]
     member_scope: str = "all"
+    hr_scope: str = "all"
 
     # Held through the role but inactive until the user switches 2FA on.
     mfa_pending: frozenset[str] = frozenset()
@@ -65,8 +66,24 @@ class OrgContext:
     def needs_mfa_for(self, perm: Perm) -> bool:
         return perm.value in self.mfa_pending
 
+    def grantable(self) -> frozenset[str]:
+        """What this user may hand out to roles and people.
+
+        Permissions their role holds, including 2FA-only ones they cannot use themselves
+        yet: granting gives the granter no access, and the receiver needs 2FA to use them.
+        Plus, for org.manage holders, the explicitly granted ones (hr.health).
+        """
+        held = self.permissions | self.mfa_pending
+        if Perm.ORG_MANAGE.value in self.permissions:
+            held |= {p.value for p in permissions.EXPLICIT_GRANT}
+        return held
+
     def module_enabled(self, module: str) -> bool:
         return module in self.modules
+
+    def scope_for(self, module: str) -> str:
+        """Department scope of this user's role for a module (decision D5)."""
+        return {"members": self.member_scope, "hr": self.hr_scope}[module]
 
 
 def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header()]) -> OrgContext:
@@ -94,6 +111,9 @@ def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header(
         frozenset() if user.mfa_enabled else held & {p.value for p in permissions.MFA_REQUIRED}
     )
     modules = db.scalar(select(Organization.enabled_modules).where(Organization.id == x_org_id))
+    scopes = db.execute(
+        select(Role.member_scope, Role.hr_scope).where(Role.id == membership.role_id)
+    ).one()
     return OrgContext(
         user=user,
         org_id=x_org_id,
@@ -102,8 +122,8 @@ def get_org_context(db: DB, user: CurrentUser, x_org_id: Annotated[UUID, Header(
         permissions=held - pending,
         mfa_pending=pending,
         modules=frozenset(modules or ()),
-        member_scope=db.scalar(select(Role.member_scope).where(Role.id == membership.role_id))
-        or "all",
+        member_scope=scopes.member_scope,
+        hr_scope=scopes.hr_scope,
     )
 
 

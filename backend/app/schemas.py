@@ -1,7 +1,7 @@
 """Request and response models (the public API contract, exported as OpenAPI)."""
 
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -24,15 +24,7 @@ LegalForm = Literal[
     "sonstige",
 ]
 
-Module = Literal["members", "sepa", "compensation", "documents", "payroll_sandbox", "ai"]
-
-# Legal forms whose organisations usually have members: membership is switched on by default
-# for them. Every other legal form can switch it on in the settings.
-MEMBER_LEGAL_FORMS = frozenset({"ev", "verein_nicht_eingetragen", "eg"})
-
-
-def default_modules(legal_form: str) -> list[str]:
-    return ["members"] if legal_form in MEMBER_LEGAL_FORMS else []
+Module = Literal["members", "hr", "sepa", "compensation", "documents", "payroll_sandbox", "ai"]
 
 
 class ORM(BaseModel):
@@ -95,7 +87,12 @@ class OrgCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     legal_form: LegalForm
     is_nonprofit: bool = False
-    # None = defaults for the legal form (see default_modules)
+    # Setup questions (decision D9): they switch the members and HR modules on. Left out,
+    # "has_members" takes the legal form's suggestion (the behaviour before Phase 3) and
+    # "employs_people" is no: HR is never switched on by legal form alone.
+    has_members: bool | None = None
+    employs_people: bool | None = None
+    # Explicit module list; when given it wins over the answers.
     enabled_modules: list[Module] | None = None
 
 
@@ -105,6 +102,8 @@ class OrgUpdateIn(BaseModel):
     is_nonprofit: bool | None = None
     creditor_id: str | None = Field(default=None, max_length=35)
     fiscal_year_start_month: int | None = Field(default=None, ge=1, le=12)
+    has_members: bool | None = None
+    employs_people: bool | None = None
     enabled_modules: list[Module] | None = None
 
 
@@ -116,6 +115,34 @@ class OrgOut(ORM):
     creditor_id: str | None
     fiscal_year_start_month: int
     enabled_modules: list[str]
+    # The setup answers as given; None for organisations created before they were asked.
+    has_members: bool | None = None
+    employs_people: bool | None = None
+
+
+class RuleValueOut(BaseModel):
+    """A legal or configurable value. status "unverified" must be shown as "ungeprüft"."""
+
+    domain: str
+    key: str
+    value: Any
+    valid_from: date
+    valid_to: date | None
+    source_url: str
+    note: str | None
+    status: Literal["unverified", "verified"]
+    verified_by: str | None
+    verified_at: datetime | None
+
+
+class LegalFormOut(BaseModel):
+    """Labels and suggested setup answers for a legal form. Suggestions only."""
+
+    key: str
+    role_names: dict[str, str]
+    department_label: str
+    suggest_has_members: bool
+    suggest_employs_people: bool
 
 
 class MyOrgOut(BaseModel):
@@ -134,18 +161,21 @@ class RoleOut(BaseModel):
     is_system: bool
     permissions: list[str]
     member_scope: MemberScope = "all"
+    hr_scope: MemberScope = "all"
 
 
 class RoleCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     permissions: list[str] = Field(default_factory=list)
     member_scope: MemberScope = "all"
+    hr_scope: MemberScope = "all"
 
 
 class RoleUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     permissions: list[str] | None = None
     member_scope: MemberScope | None = None
+    hr_scope: MemberScope | None = None
 
 
 class OrgSessionOut(BaseModel):
@@ -159,6 +189,7 @@ class OrgSessionOut(BaseModel):
     # Held through the role but inactive until the user switches 2FA on.
     mfa_pending_permissions: list[str] = []
     member_scope: str = "all"
+    hr_scope: str = "all"
     # Departments whose members this user may access; None = all members.
     scope_department_ids: list[UUID] | None = None
 

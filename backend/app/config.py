@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,8 +15,22 @@ class Settings(BaseSettings):
     migration_database_url: str = (
         "postgresql+psycopg://vereins_owner:vereins_owner@localhost:5432/vereins"
     )
-    # Fernet key (urlsafe base64, 32 bytes) for field-level encryption (TOTP secrets, later IBANs).
+    # Root secret. Keys for HMAC purposes (backup-code digests, device markers) are derived
+    # from it. While APP_DATA_KEYS is empty it is also data key version 1.
     encryption_key: str = "dev-only-key-change-me-dev-only-key-change-me="
+    # Versioned keys for field-level encryption (TOTP secrets now; pay and payroll data
+    # later): "1:<secret>,2:<secret>". When set, it is the complete list: include every
+    # version still found in the database (see python -m app.key_rotation report).
+    data_keys: str = ""
+    # Version used for new encryptions. Empty = the highest configured version. Roll out a
+    # new key to every instance first, then switch this, then run the rotation.
+    data_key_current: int | None = None
+
+    @field_validator("data_key_current", mode="before")
+    @classmethod
+    def _empty_is_none(cls, v):
+        return None if v == "" else v
+
     session_ttl_hours: int = 12
     cookie_secure: bool = True
     environment: str = "development"

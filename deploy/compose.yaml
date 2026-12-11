@@ -12,6 +12,8 @@ x-backend-env: &backend-env
   APP_ENVIRONMENT: ${APP_ENVIRONMENT:-staging}
   APP_DATABASE_URL: postgresql+psycopg://vereins_app:${VEREINS_APP_PASSWORD:?set in .env}@db:5432/vereins
   APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set in .env}
+  APP_DATA_KEYS: ${APP_DATA_KEYS:-}
+  APP_DATA_KEY_CURRENT: ${APP_DATA_KEY_CURRENT:-}
   APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:3000}
   APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
   APP_TRUST_PROXY_HEADERS: "true"

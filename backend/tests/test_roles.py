@@ -7,7 +7,7 @@ def test_org_me_and_dashboard():
     me = c.get("/org/me").json()
     assert me["role_key"] == "vorstand" and "roles.manage" in me["permissions"]
     dash = c.get("/org/dashboard").json()
-    assert dash["active_users"] == 1 and dash["roles"] == 4
+    assert dash["active_users"] == 1 and dash["roles"] == 5
     assert dash["recent_activity"][0]["entity"] == "organization"
 
 

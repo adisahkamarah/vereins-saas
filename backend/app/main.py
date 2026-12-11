@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
-from app import ratelimit
+from app import crypto, ratelimit
 from app.routers import (
     audit_log,
     auth,
@@ -18,6 +18,7 @@ from app.routers import (
     ops,
     orgs,
     roles,
+    rules,
 )
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -31,6 +32,9 @@ API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-act
 DOCS_PATHS = ("/docs", "/redoc")
 
 log = logging.getLogger("vereins.csp")
+
+# Refuse to start with a broken data key configuration (APP_DATA_KEYS, APP_DATA_KEY_CURRENT).
+crypto.current_key_version()
 
 app = FastAPI(title="Vereins-SaaS API", version="0.1.0")
 
@@ -121,3 +125,4 @@ app.include_router(audit_log.router)
 app.include_router(members.router)
 app.include_router(imports.router)
 app.include_router(ops.router)
+app.include_router(rules.router)

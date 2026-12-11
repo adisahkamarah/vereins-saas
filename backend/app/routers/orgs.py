@@ -1,5 +1,6 @@
 """Organisations, their users (logins) and roles."""
 
+from typing import get_args
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, status
@@ -9,6 +10,7 @@ from app import audit
 from app.db import set_tenant_context
 from app.deps import DB, Ctx, CurrentUser, OrgContext, require
 from app.grants import check_role_grantable, check_scope_grantable
+from app.legal_forms import modules_for, profile
 from app.models import (
     AuditEvent,
     Department,
@@ -19,10 +21,17 @@ from app.models import (
     User,
     UserDepartment,
 )
-from app.permissions import OWNER_ROLE, SYSTEM_ROLE_MEMBER_SCOPE, SYSTEM_ROLES, Perm
+from app.permissions import (
+    OWNER_ROLE,
+    SYSTEM_ROLE_HR_SCOPE,
+    SYSTEM_ROLE_MEMBER_SCOPE,
+    SYSTEM_ROLES,
+    Perm,
+)
 from app.schemas import (
     AuditEventOut,
     DashboardOut,
+    LegalFormOut,
     MyOrgOut,
     OrgCreateIn,
     OrgOut,
@@ -32,7 +41,6 @@ from app.schemas import (
     OrgUserUpdateIn,
     RoleOut,
     UserDepartmentsIn,
-    default_modules,
 )
 from app.scope import scope_departments
 
@@ -44,28 +52,35 @@ def create_org(body: OrgCreateIn, db: DB, user: CurrentUser) -> Organization:
     org_id = uuid4()
     # The new id becomes the tenant context first, so the RLS insert check passes.
     set_tenant_context(db, user_id=user.id, org_id=org_id)
+    form = profile(body.legal_form)
+    has_members = body.has_members if body.has_members is not None else form.suggest_has_members
+    employs_people = bool(body.employs_people)  # never switched on by legal form alone
+    modules = (
+        sorted(set(body.enabled_modules))
+        if body.enabled_modules is not None
+        else modules_for(has_members, employs_people)
+    )
     org = Organization(
         id=org_id,
         name=body.name,
         legal_form=body.legal_form,
         is_nonprofit=body.is_nonprofit,
-        enabled_modules=sorted(
-            set(body.enabled_modules)
-            if body.enabled_modules is not None
-            else default_modules(body.legal_form)
-        ),
+        enabled_modules=modules,
+        has_members=body.has_members,
+        employs_people=body.employs_people,
     )
     db.add(org)
     db.flush()
 
     owner_role_id = None
-    for key, (name, perms) in SYSTEM_ROLES.items():
+    for key, (_default_name, perms) in SYSTEM_ROLES.items():
         role = Role(
             org_id=org_id,
             key=key,
-            name=name,
+            name=form.role_names[key],  # labels follow the legal form
             is_system=True,
             member_scope=SYSTEM_ROLE_MEMBER_SCOPE.get(key, "all"),
+            hr_scope=SYSTEM_ROLE_HR_SCOPE.get(key, "all"),
         )
         db.add(role)
         db.flush()
@@ -87,6 +102,13 @@ def create_org(body: OrgCreateIn, db: DB, user: CurrentUser) -> Organization:
     )
     db.flush()
     return org
+
+
+@router.get("/legal-forms", response_model=list[LegalFormOut])
+def legal_forms(user: CurrentUser) -> list[LegalFormOut]:
+    """Role and department labels and suggested setup answers per legal form."""
+    forms = get_args(OrgCreateIn.model_fields["legal_form"].annotation)
+    return [LegalFormOut(**vars(profile(f))) for f in forms]
 
 
 @router.get("/orgs", response_model=list[MyOrgOut])
@@ -122,6 +144,7 @@ def org_session(db: DB, ctx: Ctx) -> OrgSessionOut:
         permissions=sorted(ctx.permissions),
         mfa_pending_permissions=sorted(ctx.mfa_pending),
         member_scope=ctx.member_scope,
+        hr_scope=ctx.hr_scope,
         scope_department_ids=(
             None if (scope := scope_departments(db, ctx)) is None else sorted(scope, key=str)
         ),
@@ -160,6 +183,17 @@ def update_org(
 ) -> Organization:
     org = db.get(Organization, ctx.org_id)
     changes = body.model_dump(exclude_unset=True)
+    # A changed setup answer switches its module, unless a module list is sent as well.
+    if "enabled_modules" not in changes:
+        answers = {"has_members": "members", "employs_people": "hr"}
+        if any(changes.get(k) is not None for k in answers):
+            modules = set(org.enabled_modules)
+            for answer, module in answers.items():
+                if changes.get(answer) is True:
+                    modules.add(module)
+                elif changes.get(answer) is False:
+                    modules.discard(module)
+            changes["enabled_modules"] = sorted(modules)
     before = {k: getattr(org, k) for k in changes}
     for k, v in changes.items():
         setattr(org, k, sorted(set(v)) if k == "enabled_modules" else v)
@@ -191,6 +225,7 @@ def list_roles(db: DB, ctx: OrgContext = require(Perm.ROLES_READ)) -> list[RoleO
             is_system=r.is_system,
             permissions=sorted(by_role.get(r.id, [])),
             member_scope=r.member_scope,
+            hr_scope=r.hr_scope,
         )
         for r in roles
     ]
@@ -293,8 +328,10 @@ def set_user_departments(
     ctx: OrgContext = require(Perm.USERS_MANAGE),
 ) -> OrgUserOut:
     """Departments a user is responsible for (limits roles scoped to own departments)."""
-    # Someone limited to their own departments could otherwise widen anyone's access.
-    check_scope_grantable(ctx, "all")
+    # Someone limited to their own departments (in any module) could otherwise widen
+    # anyone's access, including their own.
+    check_scope_grantable(ctx, "all", "members")
+    check_scope_grantable(ctx, "all", "hr")
     m = db.scalar(
         select(OrgMembership).where(
             OrgMembership.id == membership_id, OrgMembership.org_id == ctx.org_id

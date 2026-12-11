@@ -7,6 +7,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.classification import DataClass, classify
+
+I, P, C = DataClass.INTERNAL, DataClass.PERSONAL, DataClass.CONTACT
+
 Status = Literal["antrag", "aktiv", "ruhend", "beendet"]
 
 MEMBER_NUMBER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,29}$")
@@ -31,6 +35,27 @@ PERSON_FIELDS = (
 AUDIT_VALUE_FIELDS = frozenset(
     {"status", "entry_date", "exit_date", "category_id", "department_ids"}
 )
+
+
+# Class of every person field (decision: classification registry, increment 3.2).
+PERSON_CLASSES = {
+    "salutation": P,
+    "first_name": P,
+    "last_name": P,
+    "birth_date": P,
+    "email": C,
+    "phone": C,
+    "street": C,
+    "postal_code": C,
+    "city": C,
+    "country": C,
+}
+MEMBERSHIP_INPUT_CLASSES = {
+    "member_number": I,
+    "category_id": I,
+    "entry_date": I,
+    "notes": P,  # free text about a person
+}
 
 
 def _clean(v):
@@ -85,6 +110,7 @@ def check_member_number(v: str | None) -> str | None:
     return v
 
 
+@classify(**PERSON_CLASSES, **MEMBERSHIP_INPUT_CLASSES, department_ids=I, status=I)
 class MemberIn(_PersonFields):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
@@ -113,6 +139,7 @@ class MemberIn(_PersonFields):
         return self
 
 
+@classify(**PERSON_CLASSES, **MEMBERSHIP_INPUT_CLASSES, department_ids=I)
 class MemberUpdateIn(_PersonFields):
     """Partial update. Status changes go through the status endpoint, not here."""
 
@@ -144,6 +171,7 @@ class MemberUpdateIn(_PersonFields):
         return self
 
 
+@classify(status=I, effective_date=I, reason=P)
 class StatusChangeIn(BaseModel):
     status: Literal["aktiv", "ruhend", "beendet"]
     # Exit date when ending (required), entry date when approving an application.
@@ -157,11 +185,26 @@ class StatusChangeIn(BaseModel):
         return self
 
 
+@classify(id=I, name=I)
 class DepartmentRef(BaseModel):
     id: UUID
     name: str
 
 
+@classify(
+    **PERSON_CLASSES,
+    **MEMBERSHIP_INPUT_CLASSES,
+    id=I,
+    person_id=I,
+    category_name=I,
+    status=I,
+    exit_date=I,
+    exit_reason=P,
+    departments=I,
+    created_at=I,
+    updated_at=I,
+    archived_at=I,
+)
 class MemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -191,6 +234,19 @@ class MemberOut(BaseModel):
     archived_at: datetime | None
 
 
+@classify(
+    id=I,
+    member_number=I,
+    first_name=P,
+    last_name=P,
+    email=C,
+    city=C,
+    status=I,
+    category_name=I,
+    entry_date=I,
+    archived=I,
+    department_names=I,
+)
 class MemberListItem(BaseModel):
     id: UUID
     member_number: str | None
@@ -205,6 +261,7 @@ class MemberListItem(BaseModel):
     department_names: list[str] = Field(default_factory=list)
 
 
+@classify(items=I, total=I, page=I, page_size=I)
 class MemberPage(BaseModel):
     items: list[MemberListItem]
     total: int
@@ -212,6 +269,7 @@ class MemberPage(BaseModel):
     page_size: int
 
 
+@classify(name=I, description=I)
 class CategoryIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -222,6 +280,7 @@ class CategoryIn(BaseModel):
         return _clean(v)
 
 
+@classify(name=I, description=I, archived=I)
 class CategoryUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -233,6 +292,7 @@ class CategoryUpdateIn(BaseModel):
         return _clean(v)
 
 
+@classify(id=I, name=I, description=I, archived_at=I)
 class CategoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
