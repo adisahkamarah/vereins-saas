@@ -35,19 +35,72 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _fernet() -> Fernet:
-    raw = get_settings().encryption_key.encode()
+# --- Field-level encryption with key versions (decision D4) ---------------------------------
+# Stored form: "v<version>$<Fernet token>". Values written before key versions existed have
+# no prefix and belong to version 1 (the old single key). Rotation re-encrypts old values
+# with the current version (app.key_rotation); a key can be removed from the configuration
+# once the rotation report shows no value left on it.
+
+
+class UnknownKeyVersion(Exception):
+    """A stored value names a key version that is not configured."""
+
+
+def _fernet_from(secret: str) -> Fernet:
     # Accept any configured string by deriving a proper 32-byte Fernet key from it.
-    key = base64.urlsafe_b64encode(hashlib.sha256(raw).digest())
-    return Fernet(key)
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
+
+
+def data_keys() -> dict[int, str]:
+    """Configured data keys by version."""
+    settings = get_settings()
+    if not settings.data_keys.strip():
+        return {1: settings.encryption_key}
+    keys: dict[int, str] = {}
+    for part in settings.data_keys.split(","):
+        version, sep, secret = part.strip().partition(":")
+        if not sep or not version.isdigit() or int(version) < 1 or not secret:
+            raise ValueError("APP_DATA_KEYS must look like '1:<secret>,2:<secret>'")
+        if int(version) in keys:
+            raise ValueError(f"APP_DATA_KEYS lists version {version} twice")
+        keys[int(version)] = secret
+    return keys
+
+
+def current_key_version() -> int:
+    keys = data_keys()
+    current = get_settings().data_key_current
+    if current is None:
+        return max(keys)
+    if current not in keys:
+        raise ValueError(f"APP_DATA_KEY_CURRENT={current} is not in APP_DATA_KEYS")
+    return current
+
+
+def key_version_of(stored: str) -> int:
+    head, sep, _ = stored.partition("$")
+    if sep and head.startswith("v") and head[1:].isdigit():
+        return int(head[1:])
+    return 1  # written before key versions existed
 
 
 def encrypt(value: str) -> str:
-    return _fernet().encrypt(value.encode()).decode()
+    version = current_key_version()
+    token = _fernet_from(data_keys()[version]).encrypt(value.encode()).decode()
+    return f"v{version}${token}"
 
 
-def decrypt(value: str) -> str:
-    return _fernet().decrypt(value.encode()).decode()
+def decrypt(stored: str) -> str:
+    version = key_version_of(stored)
+    secret = data_keys().get(version)
+    if secret is None:
+        raise UnknownKeyVersion(f"data key version {version} is not configured")
+    token = stored.split("$", 1)[1] if "$" in stored else stored
+    return _fernet_from(secret).decrypt(token.encode()).decode()
+
+
+def needs_rotation(stored: str) -> bool:
+    return key_version_of(stored) != current_key_version()
 
 
 def _derived_key(purpose: str) -> bytes:

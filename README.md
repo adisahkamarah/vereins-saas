@@ -51,10 +51,20 @@ Container images and a staging compose setup are in `backend/Dockerfile`,
 
 Increment 3.1: security. 2FA backup codes (10, single use, shown once), switching 2FA off
 with password plus code, an operator-only 2FA reset (`python -m app.admin reset-2fa`), a
-rule that some permissions only work with 2FA (`permissions.MFA_REQUIRED`, still empty),
+rule that some permissions only work with 2FA (`permissions.MFA_REQUIRED`),
 a nonce-based Content-Security-Policy on every page (`apps/web/src/proxy.ts`) with
 violation reports logged by `POST /csp-report`, and a login lockout that a stranger cannot
 trigger from elsewhere (see Security notes).
+
+Increment 3.2: HR groundwork (backend). Modules follow two setup answers ("has members?",
+"employs people?"); the legal form only names roles and departments (e.g. GmbH:
+Geschäftsführung, Teams) and pre-fills the answers, and never switches HR on. New
+`hr` module, HR permissions (`hr.read`, `hr.manage`, `hr.absences.approve`, and
+`hr.pay.read`, `hr.pay.manage`, `hr.payroll_data`, `hr.health`, which need 2FA), a
+Personalverwaltung role, a department scope per module (`roles.hr_scope`), `GET
+/legal-forms`, versioned data keys with rotation, the data classification registry and
+presenter, `rule_values` (marked unverified) with `GET /rule-values`, and the outbox. No
+employee records yet (increment 3.3); setup question screens come in 3.4.
 
 ## Layout
 
@@ -106,3 +116,17 @@ APP_TEST_ADMIN_URL=postgresql+psycopg://postgres:postgres@localhost:5432/postgre
   `frame-ancestors 'none'`); API responses carry `default-src 'none'`.
 - Writes require an `X-Requested-With` header (CSRF protection for cookie sessions).
 - The API role can only `SELECT` and `INSERT` audit events.
+- Field encryption uses versioned data keys (`v<n>$` prefix; values from before 3.2 are
+  version 1). `python -m app.key_rotation report|rotate` re-encrypts old values with a
+  compare-and-set per value; steps in `backend/app/key_rotation.py`. The root secret
+  `APP_ENCRYPTION_KEY` (HMAC for backup codes and device markers) is not rotated by it.
+- Data classification (`app/classification.py`): every field of every member and HR API
+  model has a class (internal, personal, contact, pay, payroll_id, special), shown in
+  OpenAPI as `x-data-class`. Pay, payroll identifiers and special-category data need
+  `hr.pay.read`, `hr.payroll_data` and `hr.health` (all three only with 2FA); the presenter
+  withholds them otherwise and audits every read (field names and ids, never values).
+  CI fails on an unclassified field or a protected field without an encrypted column.
+- Legal values (`rule_values`, `python -m app.rules`) carry a source and start
+  "unverified"; nothing here has been checked by a legal expert.
+- Outbox: every member change writes an event (ids only) in the same transaction; the API
+  role can insert events but not read or change them.

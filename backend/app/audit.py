@@ -7,9 +7,11 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import outbox
+
 # Plain SQL INSERT without RETURNING: platform-level events (org_id NULL, e.g. login) are
 # intentionally not readable by the API role, so they must never be read back.
-_INSERT = text(
+INSERT = text(
     "INSERT INTO audit_events (org_id, actor_user_id, entity, entity_id, action, diff) "
     "VALUES (:org_id, :actor, :entity, :entity_id, :action, CAST(:diff AS jsonb))"
 )
@@ -27,7 +29,7 @@ def record(
 ) -> None:
     db.flush()  # write pending ORM changes first, so the event follows the change it records
     db.execute(
-        _INSERT,
+        INSERT,
         {
             "org_id": org_id,
             "actor": actor_user_id,
@@ -37,6 +39,8 @@ def record(
             "diff": json.dumps(diff or {}, default=str),
         },
     )
+    if org_id is not None and outbox.wanted(entity, action):
+        outbox.emit(db, org_id=org_id, entity=entity, entity_id=entity_id, action=action)
 
 
 def record_many(
@@ -53,7 +57,7 @@ def record_many(
         return
     db.flush()
     db.execute(
-        _INSERT,
+        INSERT,
         [
             {
                 "org_id": org_id,
@@ -66,3 +70,7 @@ def record_many(
             for entity_id, diff in events
         ],
     )
+    if outbox.wanted(entity, action):
+        outbox.emit_many(
+            db, org_id=org_id, entity=entity, action=action, entity_ids=[e for e, _ in events]
+        )
